@@ -2120,6 +2120,9 @@ body{background:var(--bg);transition:background .35s;}
 .bal-amt.pulse-down{animation:balPulseDown 1.1s ease-out,balScaleBump .5s ease-out;}
 </style>
 <style id="kprStyle">
+/* Modal sheet yang tidak punya .msheet-body harus bisa digulir saat isinya lebih tinggi dari layar
+   (mis. Tujuan Baru, Edit Tujuan, Tambah Kartu). addModal & anggaranModal sudah punya scroll sendiri. */
+.moverlay:not(#addModal):not(#anggaranModal) .msheet{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
 /* ═══ KPR ═══ */
 #kprOvr{z-index:410;}
 .kp-tabs{display:flex;gap:4px;background:var(--surface2);border-radius:13px;padding:4px;margin-bottom:12px;}

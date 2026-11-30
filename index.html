@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>MyMoneyy</title>
+<title>MyMoney</title>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="apple-touch-icon" sizes="180x180" href="MyMoney_iphone.PNG">
 <link rel="icon" type="image/png" sizes="192x192" href="MyMoney_android.PNG">
@@ -2176,6 +2176,8 @@ select.kp-in{appearance:auto;}
 .kp-tb th{font-weight:600;color:var(--t3);}
 .kp-tb td:first-child,.kp-tb th:first-child{text-align:left;}
 .kp-tb tr.sel td{background:rgba(var(--blue2-rgb),.12);color:var(--blue2);font-weight:700;}
+/* mode lihat terkunci */
+.kp-lock{background:rgba(var(--blue2-rgb),.1);color:var(--blue2);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.5;font-weight:600;margin:0 0 12px;}
 /* kartu tujuan KPR */
 .kp-gcard{background:var(--surface2);border-radius:13px;padding:11px 12px;margin:10px 0 9px;}
 .kp-gtop{margin-bottom:6px;}
@@ -4884,7 +4886,8 @@ const _kClone = o => JSON.parse(JSON.stringify(o));
 const _kPctTxt = v => String(Math.round((Number(v)||0)*100)/100).replace('.',',');
 function KPR_TYPES(){ return {komersial:_kt('Komersial','Commercial'), flpp:_kt('Subsidi FLPP','FLPP subsidized'), syariah:_kt('Syariah (iB)','Sharia (iB)')}; }
 
-let _kprGid=null, _kprTab='sim', _kprK=null, _kprSim=null, _kprPay={m:1,pen:0}, _kprSimT=null;
+let _kprGid=null, _kprTab='sim', _kprK=null, _kprSim=null, _kprPay={m:1,pen:0}, _kprSimT=null, _kprEdit=false;
+function _kprHasSaved(){ const g=_kprGoal(); return !!(g && g.kpr && g.kpr.plafon>0 && g.kpr.tenor>0); }
 
 function _kprDefault(){
   return {
@@ -4962,6 +4965,7 @@ function openKprOverlay(gid, tab){
   if(_kprK){ delete _kprK.sim; if(!Array.isArray(_kprK.bunga)||!_kprK.bunga.length) _kprK.bunga=[{dari:1,sampai:_kprK.tenor||120,persen:0}]; }
   _kprPay = {m:_kprInitMonth(_kprK), pen:(_kprK&&_kprK.penalti)||0};
   _kprTab = g ? (tab||'data') : 'sim';
+  _kprEdit = !_kprHasSaved();          // data yang sudah tersimpan tampil terkunci; harus tekan Edit dulu
   document.getElementById('kprTitle').textContent = g ? g.name : _kt('Simulasi KPR','Mortgage Simulator');
   document.getElementById('kprOvr').classList.add('on');
   kprRender();
@@ -5105,6 +5109,8 @@ function kprUseAsTarget(amount){
 }
 function kprSimToData(){
   const g=_kprGoal(); if(!g) return;
+  if(_kprHasSaved() && !confirm(_kt('Data KPR yang sudah tersimpan akan diganti dengan angka simulasi (belum tersimpan sampai kamu menekan Simpan). Lanjutkan?','The saved mortgage data will be replaced by the simulation figures (not saved until you tap Save). Continue?'))) return;
+  _kprEdit=true;
   const s=_kprSim, k=_kprSimToK(s), c=_kprSimCosts(s);
   Object.assign(_kprK,{tipe:k.tipe,plafon:k.plafon,tenor:k.tenor,bunga:k.bunga,floating:k.floating,
     hargaPenilaian:Math.round(s.harga),dpPermohonan:Math.round(c.dp),dpAnalisa:Math.round(c.dp),
@@ -5121,7 +5127,7 @@ function kprCreateGoalFromSim(){
   goals.push(g); renderGoals(); updateSavingsTotal();
   if(appSettings.notifGoal) addNotif('goal','New Goal Created!',`"${g.name}" has been added to your savings`);
   fbAutoSave();
-  _kprGid=g.id; _kprK=Object.assign(_kprDefault(),_kClone(kk)); delete _kprK.sim; _kprPay={m:1,pen:0};
+  _kprGid=g.id; _kprK=Object.assign(_kprDefault(),_kClone(kk)); delete _kprK.sim; _kprPay={m:1,pen:0}; _kprEdit=true;
   document.getElementById('kprTitle').textContent=g.name;
   toast('🎯 '+_kt('Tujuan KPR dibuat','Mortgage goal created'));
   _kprTab='data'; kprRender();
@@ -5129,6 +5135,7 @@ function kprCreateGoalFromSim(){
 
 // ═══════════════ TAB: DATA KPR ═══════════════
 function kprRenderData(){
+  if(!_kprEdit && _kprHasSaved()) return kprRenderDataView();
   const k=_kprK, T=KPR_TYPES();
   const inp=(key,t,ph)=>`<input class="kp-in" type="text" inputmode="${t==='pct'?'decimal':(t==='text'?'text':'numeric')}" data-k="${key}" data-t="${t}" value="${escapeHtml(t==='money'?_kpMoney(k[key]):(t==='pct'?_kPctTxt(k[key]):String(k[key]==null?'':k[key])))}" placeholder="${ph||''}" oninput="kprIn(this)">`;
   const sel=(key,opts)=>`<select class="kp-in" data-k="${key}" data-t="text" onchange="kprIn(this)">${opts.map(o=>`<option ${o===k[key]?'selected':''}>${o}</option>`).join('')}</select>`;
@@ -5171,7 +5178,8 @@ function kprRenderData(){
    </div>
    <div class="kp-card"><div class="kp-lbl">${_kt('Pengecekan otomatis','Automatic checks')}</div><div id="kpChecks"></div></div>
    <div class="kp-card"><div class="kp-lbl">${_kt('Ringkasan','Summary')}</div><div id="kpSum"></div></div>
-   <div class="kp-actions"><button type="button" class="kp-btn" onclick="kprSaveData()">${_kt('Simpan Data KPR','Save loan data')}</button></div>`;
+   <div class="kp-actions"><button type="button" class="kp-btn" onclick="kprSaveData()">${_kt('Simpan Data KPR','Save loan data')}</button>
+    ${_kprHasSaved()?`<button type="button" class="kp-btn ghost" onclick="kprCancelEdit()">${_kt('Batal','Cancel')}</button>`:''}</div>`;
   kprRenderRows(); kprDataRefresh();
 }
 function kprSetTipe(t){ _kprK.tipe=t; if(t==='syariah'&&_kprK.bunga.length>1) _kprK.bunga=[_kprK.bunga[0]]; kprRenderData(); }
@@ -5242,22 +5250,92 @@ function kprChecks(k, sched){
   if(k.nilaiPengikatan>0) add(k.nilaiPengikatan>=P?'ok':'warn',k.nilaiPengikatan>=P?_kt(`Nilai pengikatan ${kRp(k.nilaiPengikatan)} menutup plafon.`,`Binding value ${kRp(k.nilaiPengikatan)} covers the loan.`):_kt('Nilai pengikatan lebih kecil dari plafon.','Binding value is lower than the loan.'));
   return out;
 }
-function kprDataRefresh(){
-  const k=_kprK; if(!k) return;
-  const sched=kprSchedule(k), tot=sched.reduce((a,r)=>a+r.pay,0), P=k.plafon||0;
-  const ck=document.getElementById('kpChecks'); if(ck) ck.innerHTML=_kpChecksHTML(kprChecks(k,sched));
+function _kprSummaryHTML(k, sched, allowTarget){
+  const P=k.plafon||0, tot=sched.reduce((a,r)=>a+r.pay,0);
   const awal=(k.dpAnalisa||0)+(k.provisi||0)+(k.adm||0), lain=(k.bphtb||0)+(k.notaris||0)+(k.asuransi||0)+(k.balikNama||0)+(k.biayaLain||0);
-  const sm=document.getElementById('kpSum'); if(!sm) return;
-  sm.innerHTML= sched.length ? `
+  if(!sched.length) return `<div class="kp-hint">${_kt('Belum ada data untuk diringkas.','No data to summarize yet.')}</div>`;
+  return `
     ${_kpRow(_kt(`Total angsuran (${sched.length} bln)`,`Total installments (${sched.length} mo)`),kRp(tot))}
     ${_kpRow(_kt('Total bunga / margin','Total interest / margin'),kRp(tot-P))}
     ${_kpRow(_kt('Biaya awal di surat (UM + provisi + admin)','Upfront in letter (DP + provision + admin)'),`<b>${kRp(awal)}</b>`)}
     ${_kpRow(_kt('Biaya lain di luar surat','Other costs outside the letter'),kRp(lain))}
     <div class="kp-sep"></div>
     ${_kpRow(`<b>${_kt('Total dana awal','Total upfront')}</b>`,`<b>${kRp(awal+lain)}</b>`)}
-    ${(awal+lain)>0?`<button type="button" class="kp-link" onclick="kprUseAsTarget(${awal+lain})">${_kt('Pakai sebagai target tujuan','Use as goal target')}</button>`:''}
-    <div class="kp-hint">${_kt('Belum termasuk biaya yang tidak tertulis di surat penawaran jika belum Anda isi di atas.','Excludes costs not in the offer letter unless you filled them in above.')}</div>`
-    : `<div class="kp-hint">${_kt('Belum ada data untuk diringkas.','No data to summarize yet.')}</div>`;
+    ${(allowTarget&&(awal+lain)>0)?`<button type="button" class="kp-link" onclick="kprUseAsTarget(${awal+lain})">${_kt('Pakai sebagai target tujuan','Use as goal target')}</button>`:''}
+    <div class="kp-hint">${_kt('Belum termasuk biaya yang tidak tertulis di surat penawaran jika belum Anda isi.','Excludes costs not in the offer letter unless you filled them in.')}</div>`;
+}
+function kprDataRefresh(){
+  const k=_kprK; if(!k) return;
+  const sched=kprSchedule(k);
+  const ck=document.getElementById('kpChecks'); if(ck) ck.innerHTML=_kpChecksHTML(kprChecks(k,sched));
+  const sm=document.getElementById('kpSum'); if(sm) sm.innerHTML=_kprSummaryHTML(k,sched,true);
+}
+// ───────── Mode LIHAT (terkunci) untuk data yang sudah tersimpan ─────────
+function kprRenderDataView(){
+  const g=_kprGoal(), k=Object.assign(_kprDefault(),_kClone(g.kpr)); delete k.sim;
+  const T=KPR_TYPES(), sched=kprSchedule(k), isSy=k.tipe==='syariah';
+  const tx=x=>(x===''||x==null)?'—':escapeHtml(String(x));
+  const mn=x=>x>0?kRp(x):'—';
+  const bands=k.bunga.map(b=>_kpRow(isSy?_kt('Margin flat per tahun','Flat margin per year'):_kt(`Bulan ${b.dari}–${b.sampai}`,`Months ${b.dari}–${b.sampai}`),`${_kPctTxt(b.persen)}% ${_kt('per tahun','per year')}`)).join('');
+  const akadTxt=k.akad?new Date(k.akad+'T00:00:00').toLocaleDateString(lang==='id'?'id-ID':'en-US',{day:'numeric',month:'long',year:'numeric'}):'—';
+  document.getElementById('kpPanel').innerHTML=`
+   <div class="kp-lock">🔒 ${_kt('Data KPR terkunci agar tidak berubah tanpa sengaja. Tekan “Edit Data KPR” di bagian bawah untuk mengubah.','Mortgage data is locked to prevent accidental changes. Tap “Edit loan data” at the bottom to change it.')}</div>
+   <div class="kp-card">
+    <div class="kp-lbl">${_kt('Pinjaman','Loan')}</div>
+    ${_kpRow(_kt('Jenis KPR','Mortgage type'),tx(T[k.tipe]))}
+    ${_kpRow(_kt('Jenis kredit','Loan type'),tx(k.jenisKredit))}
+    ${_kpRow(_kt('Tujuan penggunaan','Purpose'),tx(k.tujuan))}
+    ${_kpRow(_kt('Jumlah usulan kredit','Proposed loan'),`<b>${mn(k.plafon)}</b>`)}
+    ${_kpRow(_kt('Jangka waktu','Term'),`${k.tenor} ${_kt('bulan','months')}`)}
+    <div class="kp-sep"></div>
+    <div class="kp-lbl" style="margin-bottom:4px;">${isSy?_kt('Margin','Margin'):_kt('Suku bunga fixed','Fixed interest rate')}</div>
+    ${bands}
+    ${isSy?'':_kpRow(_kt('Suku bunga floating','Floating rate'),`${_kPctTxt(k.floating)}%${k.floatingMode?' ('+escapeHtml(k.floatingMode)+')':''}`)}
+    <div class="kp-sep"></div>
+    ${_kpRow(_kt('Perkiraan angsuran / bulan (bank)','Est. installment / month (bank)'),`<b>${mn(k.angsuranBank)}</b>`)}
+   </div>
+   <div class="kp-card">
+    <div class="kp-lbl">${_kt('Penilaian & uang muka','Appraisal & down payment')}</div>
+    ${_kpRow(_kt('Harga rumah (penilaian bank)','House value (bank appraisal)'),mn(k.hargaPenilaian))}
+    ${_kpRow(_kt('Uang muka permohonan','DP (requested)'),mn(k.dpPermohonan))}
+    ${_kpRow(_kt('Uang muka hasil analisa','DP (bank analysis)'),mn(k.dpAnalisa))}
+   </div>
+   <div class="kp-card">
+    <div class="kp-lbl">${_kt('Agunan & biaya','Collateral & fees')}</div>
+    ${_kpRow(_kt('Agunan kredit','Collateral'),tx(k.agunan))}
+    ${_kpRow(_kt('Jenis pengikatan','Binding type'),tx(k.pengikatan))}
+    ${_kpRow(_kt('Nilai pengikatan','Binding value'),mn(k.nilaiPengikatan))}
+    ${_kpRow(_kt('Provisi kredit','Provision fee'),mn(k.provisi))}
+    ${_kpRow(_kt('Biaya administrasi','Admin fee'),mn(k.adm))}
+   </div>
+   <div class="kp-card">
+    <div class="kp-lbl">${_kt('Biaya lain di luar surat','Other costs outside the letter')}</div>
+    ${_kpRow('BPHTB',mn(k.bphtb))}${_kpRow(_kt('Notaris / PPAT','Notary / land deed'),mn(k.notaris))}
+    ${_kpRow(_kt('Asuransi','Insurance'),mn(k.asuransi))}${_kpRow(_kt('Balik nama','Title transfer'),mn(k.balikNama))}
+    ${_kpRow(_kt('Biaya lain (PPN, dll)','Other (VAT, etc.)'),mn(k.biayaLain))}
+   </div>
+   <div class="kp-card">
+    <div class="kp-lbl">${_kt('Akad & cicilan','Closing & installments')}</div>
+    ${_kpRow(_kt('Tanggal akad','Closing date'),akadTxt)}
+    ${_kpRow(_kt('Biaya pelunasan dipercepat (bank)','Early-payoff fee (bank)'),mn(k.penalti))}
+    ${_kpRow(_kt('Tagihan “Cicilan KPR” otomatis','Auto “Mortgage installment” bill'),k.autoTagihan?_kt('Aktif','On'):_kt('Nonaktif','Off'))}
+   </div>
+   <div class="kp-card"><div class="kp-lbl">${_kt('Pengecekan otomatis','Automatic checks')}</div>${_kpChecksHTML(kprChecks(k,sched))}</div>
+   <div class="kp-card"><div class="kp-lbl">${_kt('Ringkasan','Summary')}</div>${_kprSummaryHTML(k,sched,false)}</div>
+   <div class="kp-actions"><button type="button" class="kp-btn ghost" onclick="kprStartEdit()">✎ ${_kt('Edit Data KPR','Edit loan data')}</button></div>`;
+}
+function kprStartEdit(){
+  const g=_kprGoal(); if(!g) return;
+  _kprK=Object.assign(_kprDefault(),_kClone(g.kpr||{})); delete _kprK.sim;
+  if(!Array.isArray(_kprK.bunga)||!_kprK.bunga.length) _kprK.bunga=[{dari:1,sampai:_kprK.tenor||120,persen:0}];
+  _kprEdit=true; kprRenderData();
+  const o=document.getElementById('kprOvr'); if(o) o.scrollTop=0;
+}
+function kprCancelEdit(){
+  const g=_kprGoal(); if(!g) return;
+  _kprK=Object.assign(_kprDefault(),_kClone(g.kpr||{})); delete _kprK.sim;
+  _kprEdit=false; kprRenderData();
+  const o=document.getElementById('kprOvr'); if(o) o.scrollTop=0;
 }
 function kprSaveData(){
   const g=_kprGoal(), k=_kprK; if(!g||!k) return;
@@ -5276,6 +5354,8 @@ function kprSaveData(){
   if(appSettings.notifGoal) addNotif('goal','Goal Updated',`"${g.name}" updated successfully`);
   toast('✅ '+_kt('Data KPR disimpan','Loan data saved'));
   fbAutoSave();
+  _kprEdit=false; kprRender();
+  const o=document.getElementById('kprOvr'); if(o) o.scrollTop=0;
 }
 
 // ═══════════════ TAB: PELUNASAN CEPAT ═══════════════

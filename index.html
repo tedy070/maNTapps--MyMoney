@@ -920,6 +920,7 @@ function _reconcileTsFromTime(){
 // Debounced auto-save (hindari terlalu banyak write)
 let _saveTimer = null;
 let _saveDirty = false;
+let _pendingSaveOnReconnect = false;   // sebelumnya tidak pernah dideklarasikan → ReferenceError saat event 'online'
 function fbAutoSave(){
   _saveDirty = true;
   clearTimeout(_saveTimer);
@@ -2176,6 +2177,15 @@ select.kp-in{appearance:auto;}
 .kp-tb th{font-weight:600;color:var(--t3);}
 .kp-tb td:first-child,.kp-tb th:first-child{text-align:left;}
 .kp-tb tr.sel td{background:rgba(var(--blue2-rgb),.12);color:var(--blue2);font-weight:700;}
+/* riwayat angsuran */
+.kp-hrow{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);}
+.kp-hrow:last-of-type{border-bottom:none;}
+.kp-hn{font-size:13px;font-weight:700;color:var(--navy);}
+.kp-hs{font-size:11px;color:var(--t3);line-height:1.5;}
+.kp-ha{text-align:right;font-size:13px;color:var(--navy);display:flex;flex-direction:column;gap:2px;flex-shrink:0;}
+.kp-ha span{font-size:11px;color:var(--t3);}
+.kp-tag{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:6px;background:var(--surface2);color:var(--t2);vertical-align:1px;margin-left:4px;}
+.kp-tag.auto{background:rgba(34,197,94,.14);color:#16A34A;}
 /* mode lihat terkunci */
 .kp-lock{background:rgba(var(--blue2-rgb),.1);color:var(--blue2);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.5;font-weight:600;margin:0 0 12px;}
 /* kartu tujuan KPR */
@@ -4895,7 +4905,8 @@ function _kprDefault(){
     plafon:0, tenor:120, bunga:[{dari:1,sampai:120,persen:0}], floating:0, floatingMode:'reviewable',
     angsuranBank:0, hargaPenilaian:0, dpPermohonan:0, dpAnalisa:0,
     agunan:'Agunan tanah rumah tinggal', pengikatan:'SKMHT', nilaiPengikatan:0, provisi:0, adm:0,
-    bphtb:0, notaris:0, asuransi:0, balikNama:0, biayaLain:0, penalti:0, akad:'', autoTagihan:true
+    bphtb:0, notaris:0, asuransi:0, balikNama:0, biayaLain:0, penalti:0, akad:'', autoTagihan:true,
+    jatuhTempo:0, adminBulanan:0, autoAngsuran:false, riwayat:[]
   };
 }
 function _kprDefaultSim(){
@@ -4991,10 +5002,10 @@ function _kprInitMonth(k){
 function kprRender(){
   const g=_kprGoal();
   const tabs=[['sim',_kt('Simulasi','Simulator')]];
-  if(g){ tabs.push(['data',_kt('Data KPR','Loan data')]); tabs.push(['payoff',_kt('Pelunasan','Payoff')]); }
+  if(g){ tabs.push(['data',_kt('Data KPR','Loan data')]); tabs.push(['angsuran',_kt('Angsuran','Installments')]); tabs.push(['payoff',_kt('Pelunasan','Payoff')]); }
   const body=document.getElementById('kprBody');
   body.innerHTML=`<div class="kp-tabs">${tabs.map(t=>`<button type="button" class="${_kprTab===t[0]?'on':''}" onclick="kprTab('${t[0]}')">${t[1]}</button>`).join('')}</div><div id="kpPanel"></div>`;
-  if(_kprTab==='sim') kprRenderSim(); else if(_kprTab==='data') kprRenderData(); else kprRenderPayoff();
+  if(_kprTab==='sim') kprRenderSim(); else if(_kprTab==='data') kprRenderData(); else if(_kprTab==='angsuran') kprRenderAngsuran(); else kprRenderPayoff();
 }
 function kprTab(t){ _kprTab=t; kprRender(); }
 
@@ -5137,7 +5148,7 @@ function kprCreateGoalFromSim(){
 function kprRenderData(){
   if(!_kprEdit && _kprHasSaved()) return kprRenderDataView();
   const k=_kprK, T=KPR_TYPES();
-  const inp=(key,t,ph)=>`<input class="kp-in" type="text" inputmode="${t==='pct'?'decimal':(t==='text'?'text':'numeric')}" data-k="${key}" data-t="${t}" value="${escapeHtml(t==='money'?_kpMoney(k[key]):(t==='pct'?_kPctTxt(k[key]):String(k[key]==null?'':k[key])))}" placeholder="${ph||''}" oninput="kprIn(this)">`;
+  const inp=(key,t,ph)=>`<input class="kp-in" type="text" inputmode="${t==='pct'?'decimal':(t==='text'?'text':'numeric')}" data-k="${key}" data-t="${t}" value="${escapeHtml(t==='money'?_kpMoney(k[key]):(t==='pct'?_kPctTxt(k[key]):(t==='day'?(k[key]>0?String(k[key]):''):String(k[key]==null?'':k[key]))))}" placeholder="${ph||''}" oninput="kprIn(this)">`;
   const sel=(key,opts)=>`<select class="kp-in" data-k="${key}" data-t="text" onchange="kprIn(this)">${opts.map(o=>`<option ${o===k[key]?'selected':''}>${o}</option>`).join('')}</select>`;
   const isSy=k.tipe==='syariah';
   document.getElementById('kpPanel').innerHTML=`
@@ -5173,6 +5184,8 @@ function kprRenderData(){
    <div class="kp-card">
     <div class="kp-lbl">${_kt('Akad & cicilan','Closing & installments')}</div>
     ${_kpField(_kt('Tanggal akad','Closing date'),`<input class="kp-in" type="date" data-k="akad" data-t="text" value="${escapeHtml(k.akad||'')}" onchange="kprIn(this)">`,_kt('Angsuran pertama jatuh tempo sebulan setelah akad.','First installment is due one month after closing.'))}
+    ${_kpField(_kt('Tanggal jatuh tempo tiap bulan (1–31)','Monthly due date (1–31)'),inp('jatuhTempo','day','mis. 5'),_kt('Kosongkan = mengikuti tanggal akad. Angsuran pertama jatuh tempo bulan setelah akad.','Leave empty = same day as closing. The first installment is due the month after closing.'))}
+    ${_kpField(_kt('Biaya admin bank per bulan','Bank admin fee per month'),inp('adminBulanan','money'),_kt('Ikut ditarik tiap angsuran, tetapi tidak mengurangi target angsuran.','Debited with each installment but does not reduce the installment target.'))}
     ${_kpField(_kt('Biaya pelunasan dipercepat dari bank (jika ada)','Early-payoff fee from the bank (if any)'),inp('penalti','money'))}
     <label class="kp-check"><input type="checkbox" ${k.autoTagihan?'checked':''} onchange="kprAutoTagihan(this.checked)"> <span>${_kt('Buat tagihan “Cicilan KPR” bulanan otomatis (menu Tagihan)','Create a monthly “Mortgage installment” bill automatically (Bills menu)')}</span></label>
    </div>
@@ -5187,7 +5200,7 @@ function kprAutoTagihan(v){ _kprK.autoTagihan=!!v; }
 function kprIn(el){
   const key=el.dataset.k, t=el.dataset.t; let v;
   if(t==='money'){ _kpFmtInput(el); v=_kNum(el.value); }
-  else if(t==='num'){ v=_kNum(el.value); }
+  else if(t==='num'||t==='day'){ v=_kNum(el.value); }
   else if(t==='pct'){ v=_kPct(el.value); }
   else v=el.value;
   _kprK[key]=v;
@@ -5247,6 +5260,11 @@ function kprChecks(k, sched){
   // provisi
   if(k.provisi>0) add('info',_kt(`Provisi ${kRp(k.provisi)} = ${_kPctTxt(Math.round(k.provisi/P*10000)/100)}% dari plafon.`,`Provision ${kRp(k.provisi)} = ${_kPctTxt(Math.round(k.provisi/P*10000)/100)}% of the loan.`));
   // pengikatan
+  if(k.akad){
+    const d1=kprDueDate(k,1);
+    add('info',_kt(`Angsuran pertama jatuh tempo ${_kDate(d1)}; selanjutnya tiap tanggal ${(k.jatuhTempo>=1&&k.jatuhTempo<=31)?k.jatuhTempo:new Date(k.akad+'T00:00:00').getDate()}.`,
+                   `The first installment is due ${_kDate(d1)}; then on day ${(k.jatuhTempo>=1&&k.jatuhTempo<=31)?k.jatuhTempo:new Date(k.akad+'T00:00:00').getDate()} each month.`));
+  }
   if(k.nilaiPengikatan>0) add(k.nilaiPengikatan>=P?'ok':'warn',k.nilaiPengikatan>=P?_kt(`Nilai pengikatan ${kRp(k.nilaiPengikatan)} menutup plafon.`,`Binding value ${kRp(k.nilaiPengikatan)} covers the loan.`):_kt('Nilai pengikatan lebih kecil dari plafon.','Binding value is lower than the loan.'));
   return out;
 }
@@ -5317,6 +5335,9 @@ function kprRenderDataView(){
    <div class="kp-card">
     <div class="kp-lbl">${_kt('Akad & cicilan','Closing & installments')}</div>
     ${_kpRow(_kt('Tanggal akad','Closing date'),akadTxt)}
+    ${_kpRow(_kt('Tanggal jatuh tempo','Due date'),k.jatuhTempo>0?`${_kt('setiap tanggal','every day')} ${k.jatuhTempo}`:(k.akad?_kt('Mengikuti tanggal akad','Same as closing day'):'—'))}
+    ${_kpRow(_kt('Biaya admin bank / bulan','Bank admin fee / month'),mn(k.adminBulanan))}
+    ${_kpRow(_kt('Angsuran otomatis','Automatic installments'),k.autoAngsuran?_kt('Aktif (ON)','On'):_kt('Manual (OFF)','Manual (OFF)'))}
     ${_kpRow(_kt('Biaya pelunasan dipercepat (bank)','Early-payoff fee (bank)'),mn(k.penalti))}
     ${_kpRow(_kt('Tagihan “Cicilan KPR” otomatis','Auto “Mortgage installment” bill'),k.autoTagihan?_kt('Aktif','On'):_kt('Nonaktif','Off'))}
    </div>
@@ -5345,8 +5366,14 @@ function kprSaveData(){
   if(!sched.length){ toast('⚠️ '+_kt('Data belum lengkap','Data incomplete')); return; }
   const clean=_kClone(k);
   clean.bunga=clean.bunga.map(b=>({dari:Math.max(1,Math.round(b.dari)||1),sampai:Math.max(1,Math.round(b.sampai)||1),persen:Number(b.persen)||0}));
-  ['plafon','tenor','angsuranBank','hargaPenilaian','dpPermohonan','dpAnalisa','nilaiPengikatan','provisi','adm','bphtb','notaris','asuransi','balikNama','biayaLain','penalti','floating'].forEach(f=>{ clean[f]=Number(clean[f])||0; });
+  ['plafon','tenor','angsuranBank','hargaPenilaian','dpPermohonan','dpAnalisa','nilaiPengikatan','provisi','adm','bphtb','notaris','asuransi','balikNama','biayaLain','penalti','floating','jatuhTempo','adminBulanan'].forEach(f=>{ clean[f]=Number(clean[f])||0; });
+  clean.jatuhTempo=Math.max(0,Math.min(31,Math.round(clean.jatuhTempo)||0));
   clean.sim=_kClone(_kprSim);
+  if(clean.akad){ const _last=kprDueDate(clean,sched.length); if(_last) g.deadline=_last; }   // tenggat = jatuh tempo angsuran terakhir
+  // riwayat & mode otomatis dikelola di tab Angsuran — jangan tertimpa salinan lama di form
+  const live=g.kpr||{};
+  clean.riwayat=_kClone(Array.isArray(live.riwayat)?live.riwayat:[]);
+  clean.autoAngsuran=!!live.autoAngsuran;
   g.kpr=clean;
   _kprPay={m:Math.max(1,Math.min((clean.tenor||2)-1,_kprPay.m)),pen:clean.penalti||0};
   kprSyncTagihan(g);
@@ -5416,10 +5443,194 @@ function kprPayOut(){
    <div class="kp-hint">${_kt('Rumus: dana pelunasan = sisa pokok di awal bulan + bunga satu bulan itu. Bank bisa menambah biaya lain (penalti, administrasi roya, dll), karena itu ada kolom isian sendiri.','Formula: payoff = principal at the start of the month + that month’s interest. Banks may add other fees (penalty, release admin, etc.), hence the separate field.')}</div>`;
 }
 
+
+// ═══════════════ ANGSURAN: jatuh tempo, otomatis/manual, riwayat ═══════════════
+// Pencatat INTERNAL KPR. Tidak mengubah saldo kartu, Riwayat transaksi, maupun saldo utama.
+const _kIso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const _kDate = iso => { const d=new Date(iso+'T00:00:00'); return isNaN(d)?'—':d.toLocaleDateString(lang==='id'?'id-ID':'en-US',{day:'numeric',month:'short',year:'numeric'}); };
+
+// tanggal jatuh tempo angsuran ke-n (angsuran pertama = bulan setelah akad)
+function kprDueDate(k, n){
+  if(!k || !k.akad) return '';
+  const a=new Date(k.akad+'T00:00:00'); if(isNaN(a)) return '';
+  const day=(k.jatuhTempo>=1 && k.jatuhTempo<=31) ? Math.round(k.jatuhTempo) : a.getDate();
+  const t=a.getFullYear()*12 + a.getMonth() + n, y=Math.floor(t/12), mo=t%12;
+  return _kIso(new Date(y, mo, Math.min(day, new Date(y,mo+1,0).getDate())));
+}
+// nominal angsuran ke-n: angka bank dipakai selama masa bunga pertama, selebihnya hitungan jadwal
+function kprInstNominal(k, sched, n){
+  const row=sched[n-1]; if(!row) return 0;
+  const firstEnd=(k.bunga&&k.bunga[0]&&k.bunga[0].sampai)||0;
+  return (k.angsuranBank>0 && n<=firstEnd) ? Math.round(k.angsuranBank) : Math.round(row.pay);
+}
+function kprTotals(k, sched){
+  const rw=Array.isArray(k.riwayat)?k.riwayat:[];
+  let total=0; for(let n=1;n<=sched.length;n++) total+=kprInstNominal(k,sched,n);
+  const paid=rw.reduce((a,e)=>a+(Number(e.nominal)||0),0);
+  const adminPaid=rw.reduce((a,e)=>a+(Number(e.admin)||0),0);
+  const lastN=rw.length?Math.max(...rw.map(e=>e.n)):0;
+  return {total, paid, adminPaid, sisa:Math.max(0,total-paid), count:rw.length, N:sched.length, nextN:lastN+1, done:lastN>=sched.length&&sched.length>0};
+}
+function kprRecordInstallment(g, n, metode){
+  const k=g.kpr, sched=kprSchedule(k), row=sched[n-1]; if(!row) return null;
+  if(!Array.isArray(k.riwayat)) k.riwayat=[];
+  const nominal=kprInstNominal(k,sched,n), admin=Math.round(Number(k.adminBulanan)||0);
+  const jatuh=kprDueDate(k,n), now=new Date();
+  const e={
+    id:(k.riwayat.reduce((m,x)=>Math.max(m,x.id||0),0))+1, n, jatuh,
+    tgl: metode==='otomatis' ? (jatuh||_kIso(now)) : _kIso(now),
+    ts: metode==='otomatis' && jatuh ? new Date(jatuh+'T09:00:00').getTime() : now.getTime(),
+    metode, nominal, admin,
+    pokok:Math.round(row.prin), bunga:Math.round(row.int)
+  };
+  k.riwayat.push(e);
+  _kprApplyTargetDrop(g,e);
+  return e;
+}
+// Target tujuan berkurang sebesar nominal angsuran (tidak turun di bawah dana yang sudah terkumpul).
+// e.tgt = jumlah yang benar-benar dikurangkan, dipakai untuk membatalkan dengan tepat.
+function _kprApplyTargetDrop(g, e){
+  const floor=Math.max(1,Math.round(Number(g.current)||0));
+  const before=Math.round(Number(g.target)||0);
+  const after=Math.max(floor, before-Math.round(e.nominal||0));
+  e.tgt=Math.max(0,before-after);
+  g.target=after;
+}
+// Catatan angsuran dari versi sebelumnya belum mengurangi target: terapkan sekali
+function _kprMigrateTargets(){
+  let ch=false;
+  (goals||[]).forEach(g=>{
+    const k=g.kpr; if(g.type!=='kpr'||!k||!Array.isArray(k.riwayat)) return;
+    k.riwayat.forEach(e=>{ if(e.tgt===undefined){ _kprApplyTargetDrop(g,e); ch=true; } });
+  });
+  return ch;
+}
+// Jalankan angsuran otomatis yang sudah jatuh tempo (termasuk yang terlewat selama app tidak dibuka)
+function kprAutoRun(){
+  if(!user || !Array.isArray(goals)) return;
+  let changed=_kprMigrateTargets();
+  goals.forEach(g=>{
+    const k=g.kpr; if(g.type!=='kpr' || !k || !k.autoAngsuran || !k.akad) return;
+    const sched=kprSchedule(k); if(!sched.length) return;
+    if(!Array.isArray(k.riwayat)) k.riwayat=[];
+    const today=_kIso(new Date());
+    let n=(k.riwayat.length?Math.max(...k.riwayat.map(e=>e.n)):0)+1, c=0, last=null;
+    while(n<=sched.length){
+      const due=kprDueDate(k,n); if(!due || due>today) break;
+      last=kprRecordInstallment(g,n,'otomatis'); if(!last) break; c++; n++;
+    }
+    if(c){
+      changed=true;
+      if(appSettings.notifGoal){
+        const tot=k.riwayat.slice(-c).reduce((a,e)=>a+e.nominal+e.admin,0);
+        addNotif('goal', _kt('Angsuran KPR Tercatat','Mortgage Installment Recorded'),
+          _kt(`${c>1?c+' angsuran':'Angsuran ke-'+last.n} "${g.name}" dicatat otomatis (${kRp(tot)}). Target tujuan berkurang ${kRp(k.riwayat.slice(-c).reduce((a,e)=>a+(e.tgt||0),0))}.`,
+              `${c>1?c+' installments':'Installment #'+last.n} for "${g.name}" recorded automatically (${kRp(tot)}). Goal target reduced by ${kRp(k.riwayat.slice(-c).reduce((a,e)=>a+(e.tgt||0),0))}.`));
+      }
+    }
+  });
+  if(changed){
+    renderGoals(); updateSavingsTotal();
+    if(document.getElementById('kprOvr').classList.contains('on') && _kprTab==='angsuran') kprRenderAngsuran();
+    fbAutoSave();
+  }
+}
+function _dailyTick(){ runDueSchedules(); kprAutoRun(); }
+
+// ───────── Tab ANGSURAN ─────────
+function kprRenderAngsuran(){
+  const g=_kprGoal(), el=document.getElementById('kpPanel'); if(!g) return;
+  const k=Object.assign(_kprDefault(),_kClone(g.kpr||{})), sched=kprSchedule(k);
+  if(!sched.length || !k.akad){
+    el.innerHTML=`<div class="kp-card"><div class="kp-hint" style="font-size:13px;">${_kt('Isi dan simpan Data KPR (jumlah kredit, tenor, bunga) beserta tanggal akad dan tanggal jatuh tempo agar angsuran bisa dijadwalkan.','Fill in and save the Loan data (amount, term, rate) with the closing date and due date so installments can be scheduled.')}</div><div class="kp-actions"><button type="button" class="kp-btn" onclick="kprTab('data')">${_kt('Buka Data KPR','Open Loan data')}</button></div></div>`;
+    return;
+  }
+  const T=kprTotals(k,sched), isAuto=!!k.autoAngsuran, rw=k.riwayat.slice().sort((a,b)=>b.n-a.n);
+  let nextCard='';
+  if(T.done){
+    nextCard=`<div class="kp-card"><div class="kp-msg ok" style="margin:0;">${_kt('Seluruh angsuran sudah tercatat terbayar. 🎉','All installments are recorded as paid. 🎉')}</div></div>`;
+  } else {
+    const n=T.nextN, due=kprDueDate(k,n), nom=kprInstNominal(k,sched,n), adm=Math.round(k.adminBulanan||0);
+    const diff=Math.round((new Date(due+'T00:00:00')-new Date(_kIso(new Date())+'T00:00:00'))/864e5);
+    const when=diff>0?_kt(`${diff} hari lagi`,`in ${diff} days`):(diff===0?_kt('hari ini','today'):_kt(`terlambat ${-diff} hari`,`${-diff} days overdue`));
+    nextCard=`<div class="kp-card"><div class="kp-lbl">${_kt('Angsuran berikutnya','Next installment')}</div>
+      <div class="kp-big">${kRp(nom)}</div>
+      ${_kpRow(_kt('Angsuran ke','Installment #'),`${n} / ${T.N}`)}
+      ${_kpRow(_kt('Jatuh tempo','Due date'),`${_kDate(due)} <span style="color:${diff<0?'#DC2626':(diff<=3?'#B45309':'var(--t3)')};font-weight:700;">(${when})</span>`)}
+      ${adm>0?_kpRow(_kt('Biaya admin bank','Bank admin fee'),kRp(adm))+_kpRow(`<b>${_kt('Total ditarik','Total debited')}</b>`,`<b>${kRp(nom+adm)}</b>`):''}
+      ${isAuto?`<div class="kp-hint">${_kt('Mode otomatis: dicatat sendiri pada tanggal jatuh tempo.','Automatic mode: recorded on its own on the due date.')}</div>`
+              :`<div class="kp-actions" style="margin-bottom:0;"><button type="button" class="kp-btn" onclick="kprPayNow()">${_kt(`Catat angsuran ke-${n} sekarang`,`Record installment #${n} now`)}</button></div>`}
+    </div>`;
+  }
+  const pct=T.total>0?Math.min(100,T.paid/T.total*100):0;
+  el.innerHTML=`
+   <div class="kp-card"><div class="kp-lbl">${_kt('Mode angsuran','Installment mode')}</div>
+    <div class="kp-chips" style="margin-bottom:4px;">
+      <button type="button" class="${isAuto?'on':''}" onclick="kprSetAuto(true)">${_kt('Otomatis','Automatic')} · ON</button>
+      <button type="button" class="${!isAuto?'on':''}" onclick="kprSetAuto(false)">${_kt('Manual','Manual')} · OFF</button>
+    </div>
+    <div class="kp-hint">${isAuto?_kt('Angsuran dicatat otomatis tiap tanggal jatuh tempo (termasuk biaya admin bank). Target di card tujuan ikut berkurang sebesar nominal angsuran.','Installments are recorded automatically on each due date (including bank admin fee). The target on the goal card decreases by the installment amount.')
+                              :_kt('Kamu mencatat sendiri tiap angsuran lewat tombol di bawah.','You record each installment yourself with the button below.')}</div>
+   </div>
+   ${nextCard}
+   <div class="kp-card"><div class="kp-lbl">${_kt('Progres angsuran','Installment progress')}</div>
+    ${_kpRow(_kt('Total angsuran (tetap)','Total installments (fixed)'),kRp(T.total))}
+    ${_kpRow(_kt('Sudah terbayar','Paid so far'),`<span style="color:#15803D">${kRp(T.paid)}</span>`)}
+    <div class="kp-bar"><i style="width:${pct}%;background:#16A34A"></i></div>
+    <div class="kp-hint">${T.count} ${_kt('dari','of')} ${T.N} ${_kt('angsuran terbayar','installments paid')}${T.adminPaid>0?` · ${_kt('total admin bank','total bank admin')} ${kRp(T.adminPaid)}`:''}</div>
+   </div>
+   <div class="kp-card"><div class="kp-lbl">${_kt('Riwayat angsuran','Installment history')}</div>
+    ${rw.length?rw.map(e=>`<div class="kp-hrow"><div><div class="kp-hn">${_kt('Angsuran ke-','Installment #')}${e.n} <span class="kp-tag ${e.metode==='otomatis'?'auto':''}">${e.metode==='otomatis'?_kt('Otomatis','Auto'):_kt('Manual','Manual')}</span></div>
+        <div class="kp-hs">${_kt('Jatuh tempo','Due')} ${_kDate(e.jatuh)} · ${_kt('dicatat','recorded')} ${_kDate(e.tgl)}</div>
+        </div>
+        <div class="kp-ha"><b>−${kRp(e.nominal)}</b>${e.admin>0?`<span>+ admin ${kRp(e.admin)}</span>`:''}</div></div>`).join('')
+      :`<div class="kp-hint">${_kt('Belum ada angsuran tercatat.','No installments recorded yet.')}</div>`}
+    ${(!isAuto && rw.length)?`<button type="button" class="kp-link" onclick="kprUndoLast()">${_kt('Batalkan angsuran terakhir','Undo last installment')}</button>`:''}
+    ${(isAuto && rw.length)?`<div class="kp-hint">${_kt('Matikan mode otomatis (OFF) jika ingin membatalkan catatan angsuran.','Switch automatic mode OFF if you need to undo an installment record.')}</div>`:''}
+   </div>
+   <div class="kp-lock">ℹ️ ${_kt('Ini pencatat khusus KPR. Tidak mengurangi saldo kartu, tidak masuk Riwayat transaksi, dan tidak terhubung dengan transaksi sebenarnya.','This is a KPR-only tracker. It does not change card balances, is not added to Transaction History, and is not linked to your real transactions.')}</div>`;
+}
+function kprSetAuto(v){
+  const g=_kprGoal(); if(!g||!g.kpr) return;
+  const k=g.kpr, sched=kprSchedule(k);
+  if(!!k.autoAngsuran===!!v) return;
+  if(v){
+    if(!k.akad || !sched.length){ toast('⚠️ '+_kt('Isi tanggal akad di Data KPR dulu','Set the closing date in Loan data first')); return; }
+    const T=kprTotals(k,sched), today=_kIso(new Date());
+    let over=0; for(let n=T.nextN;n<=sched.length;n++){ const d=kprDueDate(k,n); if(!d||d>today) break; over++; }
+    if(over>0 && !confirm(_kt(`Ada ${over} angsuran yang sudah lewat jatuh tempo dan belum tercatat. Mode otomatis akan mencatat semuanya sekarang. Lanjutkan?`,`${over} installment(s) are past due and not recorded yet. Automatic mode will record all of them now. Continue?`))) return;
+  }
+  k.autoAngsuran=!!v;
+  if(v) kprAutoRun();
+  fbAutoSave(); renderGoals(); kprRenderAngsuran();
+  toast(v?'🤖 '+_kt('Angsuran otomatis aktif','Automatic installments on'):'✋ '+_kt('Angsuran manual','Manual installments'));
+}
+function kprPayNow(){
+  const g=_kprGoal(); if(!g||!g.kpr) return;
+  const k=g.kpr, sched=kprSchedule(k), T=kprTotals(k,sched); if(T.done) return;
+  const n=T.nextN, nom=kprInstNominal(k,sched,n), adm=Math.round(k.adminBulanan||0);
+  if(!confirm(_kt(`Catat angsuran ke-${n} sebesar ${kRp(nom)}${adm>0?' + admin '+kRp(adm):''}?\n\nIni hanya pencatat di dalam KPR; saldo kartu dan Riwayat transaksi tidak berubah.`,
+                 `Record installment #${n} of ${kRp(nom)}${adm>0?' + admin '+kRp(adm):''}?\n\nThis only updates the KPR tracker; card balances and Transaction History do not change.`))) return;
+  const e=kprRecordInstallment(g,n,'manual'); if(!e) return;
+  if(appSettings.notifGoal) addNotif('goal',_kt('Angsuran KPR Tercatat','Mortgage Installment Recorded'),_kt(`Angsuran ke-${e.n} "${g.name}" dicatat. Target tujuan berkurang ${kRp(e.tgt||0)}.`,`Installment #${e.n} for "${g.name}" recorded. Goal target reduced by ${kRp(e.tgt||0)}.`));
+  fbAutoSave(); renderGoals(); updateSavingsTotal(); kprRenderAngsuran();
+  toast('✅ '+_kt(`Angsuran ke-${e.n} tercatat`,`Installment #${e.n} recorded`));
+}
+function kprUndoLast(){
+  const g=_kprGoal(); if(!g||!g.kpr||g.kpr.autoAngsuran) return;
+  const rw=g.kpr.riwayat||[]; if(!rw.length) return;
+  const last=rw.reduce((a,b)=>b.n>a.n?b:a);
+  if(!confirm(_kt(`Batalkan pencatatan angsuran ke-${last.n} (${kRp(last.nominal)})?`,`Undo the record of installment #${last.n} (${kRp(last.nominal)})?`))) return;
+  g.kpr.riwayat=rw.filter(e=>e!==last && e.id!==last.id);
+  g.target=Math.round(Number(g.target)||0)+Math.round(last.tgt||0);      // target kembali naik
+  fbAutoSave(); renderGoals(); updateSavingsTotal(); kprRenderAngsuran();
+  toast('↩️ '+_kt('Pencatatan dibatalkan','Record undone'));
+}
+
 // ═══════════════ Tagihan "Cicilan KPR" otomatis ═══════════════
-function _kprNextDue(akadISO){
+function _kprNextDue(akadISO, dueDay){
   const a=new Date(akadISO+'T00:00:00'); if(isNaN(a)) return '';
-  const day=a.getDate(), today=new Date(); today.setHours(0,0,0,0);
+  const day=(dueDay>=1&&dueDay<=31)?Math.round(dueDay):a.getDate(), today=new Date(); today.setHours(0,0,0,0);
   let y=a.getFullYear(), mo=a.getMonth()+1;                      // angsuran pertama = 1 bulan setelah akad
   for(let i=0;i<1200;i++){
     const dim=new Date(y,mo+1,0).getDate(), d=new Date(y,mo,Math.min(day,dim));
@@ -5438,15 +5649,18 @@ function kprSyncTagihan(g){
   }
   const nominal=Math.round(k.angsuranBank>0?k.angsuranBank:sched[0].pay);
   const catObj=cats.find(c=>c.id==='rumah');
-  const nama=(lang==='id'?'Cicilan KPR · ':'Mortgage · ')+g.name;
+  const nama=((lang==='id'?'Cicilan KPR · ':'Mortgage · ')+g.name).slice(0,150);
   const catColor=catObj?catObj.bg:'#FFF1E8';
   const catIco=catObj?`<svg viewBox="0 0 24 24" fill="none" stroke="${catObj.stroke}" stroke-width="1.8">${catObj.svg}</svg>`:'';
   if(idx>=0){
     const t=tagihan[idx];
     Object.assign(t,{nama,nominal,cat:'rumah',catColor,catIco,frekuensi:'bulanan'});
+    // tanggal jatuh tempo diubah di Data KPR → tanggal tagihan ikut berpindah
+    const effDay=(k.jatuhTempo>=1&&k.jatuhTempo<=31)?Math.round(k.jatuhTempo):new Date(k.akad+'T00:00:00').getDate();
+    if(new Date(t.tanggal+'T00:00:00').getDate()!==effDay){ const nd=_kprNextDue(k.akad,k.jatuhTempo); if(nd) t.tanggal=nd; }
     cancelTagihanSchedule(t.id); scheduleTagihanNotifications(t);
   } else {
-    const t={id:tagihanIdCtr++,nama,nominal,tanggal:_kprNextDue(k.akad),frekuensi:'bulanan',cat:'rumah',catColor,catIco,lunas:false,reminders:[3],reminderTime:'09:00',kprGoalId:g.id};
+    const t={id:tagihanIdCtr++,nama,nominal,tanggal:_kprNextDue(k.akad,k.jatuhTempo),frekuensi:'bulanan',cat:'rumah',catColor,catIco,lunas:false,reminders:[3],reminderTime:'09:00',kprGoalId:g.id};
     if(!t.tanggal) return;
     tagihan.push(t); scheduleTagihanNotifications(t);
   }
@@ -5466,8 +5680,16 @@ function kprCardHTML(g){
     ${hasData?`<div class="kp-grow"><span>${_kt('Angsuran','Installment')}</span><b>${kRp(a)}/${_kt('bln','mo')}</b></div>
     <div class="kp-grow"><span>${_kt('Plafon · tenor','Loan · term')}</span><b>${kShort(k.plafon)} · ${k.tenor} ${_kt('bln','mo')}</b></div>`
     :`<div class="kp-ghint">${_kt('Belum ada data KPR. Buka simulasi atau isi data penawaran bank.','No mortgage data yet. Open the simulator or enter the bank offer.')}</div>`}
+    ${hasData&&k.akad?kprCardProgressHTML(g):''}
     <button type="button" class="kp-open">${_kt('Buka detail KPR','Open mortgage details')}</button>
   </div>`;
+}
+function kprCardProgressHTML(g){
+  const k=Object.assign(_kprDefault(),g.kpr||{}), sched=kprSchedule(k); if(!sched.length) return '';
+  const T=kprTotals(k,sched);
+  const nextLine=T.done?_kt('Seluruh angsuran terbayar','All installments paid'):`${_kt('Jatuh tempo berikutnya','Next due')} ${_kDate(kprDueDate(k,T.nextN))} · ${k.autoAngsuran?_kt('otomatis','auto'):_kt('manual','manual')}`;
+  return `<div class="kp-grow"><span>${_kt('Angsuran terbayar','Installments paid')}</span><b>${T.count} / ${T.N}</b></div>
+    <div class="kp-ghint">${nextLine}</div>`;
 }
 function _gmIsKpr(){ const e=document.getElementById('goalType'); return !!e && e.value==='kpr'; }
 function _gmResetType(){
@@ -5775,10 +5997,17 @@ function goalMonthlyHTML(g, pct){
   const row=(cls,l,v,sub,bar)=>`<div class="goal-mt ${cls}"><div class="goal-mt-r"><div class="goal-mt-l">${escapeHtml(l)}</div><div class="goal-mt-v">${escapeHtml(v)}</div></div>${sub?`<div class="goal-mt-s">${escapeHtml(sub)}</div>`:''}${bar||''}</div>`;
   if(pct>=100 || g.current>=g.target) return row('ok', id?'Tujuan tercapai':'Goal achieved', id?'Selesai':'Done', '', '');
   const need=Math.max(0,g.target-g.current);
-  if(!g.deadline) return row('mute', id?'Target bulanan':'Monthly target', id?'Atur target waktu dulu':'Set a target date first', id?'Tujuan tanpa tanggal target tidak punya hitungan bulanan':'Goals without a target date have no monthly figure', '');
-  const d=_goalDaysLeft(g.deadline);
+  // KPR yang sudah punya tanggal akad: "bulan lagi" = jumlah angsuran yang belum terbayar
+  let kprM=null;
+  if(g.type==='kpr' && g.kpr && g.kpr.akad){ const _sc=kprSchedule(g.kpr); if(_sc.length){ const _T=kprTotals(g.kpr,_sc); if(!_T.done) kprM=Math.max(1,_T.N-_T.count); } }
+  if(!g.deadline && kprM===null) return row('mute', id?'Target bulanan':'Monthly target', id?'Atur target waktu dulu':'Set a target date first', id?'Tujuan tanpa tanggal target tidak punya hitungan bulanan':'Goals without a target date have no monthly figure', '');
+  let months;
+  if(kprM!==null){ months=kprM; }
+  else {
+    const d=_goalDaysLeft(g.deadline);
   if(d!==null && d<0) return row('late', (id?'Sisa ':'Remaining ')+fmt(need), id?'Lewat tenggat':'Overdue', id?'Perpanjang target waktu lewat Edit Tujuan':'Extend the target date via Edit Goal', '');
-  const months=Math.max(1,Math.ceil((d||0)/30.4375));
+    months=Math.max(1,Math.ceil((d||0)/30.4375));
+  }
   const per=Math.ceil(need/months);
   const added=_goalThisMonthAdded(g);
   if(added>=per){
@@ -9262,8 +9491,8 @@ function runDueSchedules(){
 }
 function _schedStartTimer(){
   if(_schedTimer) return;
-  _schedTimer = setInterval(runDueSchedules, 60000);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) runDueSchedules(); });
+  _schedTimer = setInterval(_dailyTick, 60000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) _dailyTick(); });
 }
 function _schedStopTimer(){ if(_schedTimer){ clearInterval(_schedTimer); _schedTimer = null; } }
 
@@ -12426,7 +12655,7 @@ async function enterApp(initialState){
   // ⑥b Transaksi terjadwal: jalankan yang sudah jatuh tempo, lalu cek berkala
   _schedReady = true;
   _schedStartTimer();
-  setTimeout(runDueSchedules, 600);
+  setTimeout(_dailyTick, 600);
 
   // ⑦ Push notifications
   initPushNotifications();

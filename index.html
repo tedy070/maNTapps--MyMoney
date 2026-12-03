@@ -4331,13 +4331,38 @@ let appSettings = {
   notifGold: true,          // Notifikasi Harga Emas (& kurs)
   notifTips: true,          // Tips & Wawasan
   notifPromo: false,        // Promosi
-  quietHours: true          // Jam Tenang 22:00–07:00 (mute suara notif)
+  quietHours: true,         // Jam Tenang (mute suara notif)
+  quietStart: '22:00',      // awal jam tenang (HH:MM), bisa diubah user
+  quietEnd: '07:00'         // akhir jam tenang (HH:MM), bisa diubah user
 };
 
-// Apakah sekarang sedang dalam jam tenang (22:00–07:00)?
+// Apakah sekarang sedang dalam jam tenang? Rentang dari appSettings.quietStart–quietEnd,
+// mendukung rentang lewat tengah malam (22:00–07:00) maupun satu hari (13:00–15:00).
+function _hhmmToMin(v, fb){
+  const m = /^(\d{1,2}):(\d{2})$/.exec(v||''); if(!m) return fb;
+  const h=+m[1], mi=+m[2]; return (h>23||mi>59) ? fb : h*60+mi;
+}
 function isQuietHoursNow(){
-  const h = new Date().getHours();
-  return h >= 22 || h < 7;
+  const st = _hhmmToMin(appSettings.quietStart, 22*60), en = _hhmmToMin(appSettings.quietEnd, 7*60);
+  if(st===en) return false;
+  const d = new Date(), cur = d.getHours()*60 + d.getMinutes();
+  return st < en ? (cur>=st && cur<en) : (cur>=st || cur<en);
+}
+function updateQuietSubLabel(){
+  const sub = document.getElementById('quiet-sub');
+  const st = appSettings.quietStart||'22:00', en = appSettings.quietEnd||'07:00';
+  if(sub) sub.textContent = `${st} – ${en} · ${lang==='id'?'notifikasi tetap tercatat, hanya suara dimatikan':'notifications are still logged, only sound is muted'}`;
+  const a=document.getElementById('quiet-start'), b=document.getElementById('quiet-end');
+  if(a) a.value = st; if(b) b.value = en;
+  const row=document.getElementById('quiet-time-row');
+  if(row){ row.style.opacity = appSettings.quietHours ? '1' : '.45'; row.style.pointerEvents = appSettings.quietHours ? '' : 'none'; }
+}
+function setQuietTime(which, val){
+  if(!/^\d{2}:\d{2}$/.test(val||'')) return;
+  if(which==='start') appSettings.quietStart = val; else appSettings.quietEnd = val;
+  updateQuietSubLabel();
+  fbAutoSave();
+  toast('🌙 ' + (lang==='id'?'Jam tenang diperbarui':'Quiet hours updated'));
 }
 
 // Sinkronkan tampilan tombol toggle (class 'on') dengan appSettings.
@@ -4359,6 +4384,7 @@ function syncSettingsToggles(){
     const el = document.getElementById(id);
     if(el) el.classList.toggle('on', !!map[id]);
   });
+  updateQuietSubLabel();
 }
 
 // Toggle generik: balik nilai appSettings[key], sinkronkan tombolnya,
@@ -4368,6 +4394,7 @@ function toggleAppSetting(key, btnId, labelOnMsg, labelOffMsg){
   const el = document.getElementById(btnId);
   if(el) el.classList.toggle('on', appSettings[key]);
   if(labelOnMsg || labelOffMsg) toast(appSettings[key] ? (labelOnMsg||'') : (labelOffMsg||''));
+  if(key==='quietHours') updateQuietSubLabel();
   applyPrivacyMode(); // no-op kecuali key === 'privacyMode', aman dipanggil selalu
   fbAutoSave();
 }
@@ -4683,8 +4710,10 @@ async function _clearNotifRTDB(){
   } catch(e){}
 }
 
-function addNotif(type,title,msg){
+function addNotif(type,title,msg,meta){
   const item = {id:notifId++, type, title, msg, time:new Date(), unread:true};
+  // txId = id historyItem terkait, supaya notifikasi bisa ikut di-update saat transaksi diedit
+  if(meta && meta.txId!=null) item.txId = meta.txId;
   notifications.unshift(item);
   updateNotifBadge();
   _saveNotifLocal();
@@ -7733,7 +7762,56 @@ function deleteTransactionItem(id){
   if(angPanel && angPanel.style.display!=='none') renderAnggaranList();
   closeTxDetailModal();
   toast('🗑️ ' + (lang==='id'?'Transaksi dihapus':'Transaction deleted'));
+  if(appSettings.notifTx){
+    const _amtAbs = Math.abs(h.amt||0);
+    addNotif('tx', '🗑️ ' + (lang==='id'?'Transaksi Dihapus':'Transaction Deleted'),
+      (lang==='id' ? `"${nm}" (${fmt(_amtAbs)}) dihapus dan saldo kartu disesuaikan.`
+                   : `"${nm}" (${fmt(_amtAbs)}) was deleted and the card balance adjusted.`).slice(0,480));
+  }
   fbAutoSave();
+}
+
+// Catatan notifikasi saat transaksi diedit. Notifikasi lama TIDAK diubah (tetap sebagai riwayat);
+// ini menambah catatan baru berisi perubahan nominal/kategori/kartu/tanggal.
+function _notifyTxEdited(h, old, newAmt, newCat){
+  if(!appSettings.notifTx) return;
+  const id = lang==='id', ch = [];
+  if(old.amt !== newAmt) ch.push(`${fmt(old.amt)} → ${fmt(newAmt)}`);
+  if(old.cat !== newCat) ch.push(`${id?'Kategori':'Category'}: ${catDisplayName(old.cat)} → ${catDisplayName(newCat)}`);
+  if(old.src !== h.src && (h.type==='expense'||h.type==='transfer'||h.type==='tarik')) ch.push(`${id?'Sumber':'Source'}: ${old.src} → ${h.src}`);
+  if(old.dest !== h.dest && (h.type==='income'||h.type==='transfer'||h.type==='tarik')) ch.push(`${id?'Tujuan':'To'}: ${old.dest} → ${h.dest}`);
+  const d1 = new Date(old.ts||Date.now()).toDateString(), d2 = new Date(h.ts).toDateString();
+  if(d1 !== d2){
+    const f = t => new Date(t).toLocaleDateString(id?'id-ID':'en-US',{day:'2-digit',month:'short',year:'numeric'});
+    ch.push(`${id?'Tanggal':'Date'}: ${f(old.ts||Date.now())} → ${f(h.ts)}`);
+  }
+  if(!ch.length) return;
+  addNotif('tx', '✏️ ' + (id?'Transaksi Diperbarui':'Transaction Updated'), `"${old.name}": ${ch.join(' · ')}`.slice(0,480));
+}
+
+// Susun ulang teks notifikasi transaksi (format sama persis dengan saat transaksi dibuat)
+function _txNotifMsg(type, amtAbs, src, dest, l){
+  const a = fmt(amtAbs);
+  if(type==='income') return `+${a} → ${dest}`;
+  if(type==='transfer' || type==='tarik') return `${a} ${src} → ${dest}`;
+  return `-${a} ${l==='id'?'dari':'from'} ${src}`;
+}
+// Saat transaksi diedit, notifikasi ASLI-nya ikut diperbarui (nominal/sumber/tujuan baru).
+// Dicari lewat txId; untuk notifikasi lama (sebelum ada txId) dicocokkan lewat isi pesan lama.
+function _syncTxNotifOnEdit(h, old){
+  const newMsg = _txNotifMsg(h.type, Math.abs(h.amt), h.src, h.dest, lang);
+  let n = notifications.find(x=>x.txId===h.id);
+  if(!n){
+    const cands = [_txNotifMsg(h.type, old.amt, old.src, old.dest, 'id'), _txNotifMsg(h.type, old.amt, old.src, old.dest, 'en')];
+    n = notifications.find(x=>(x.type==='tx'||x.type==='neg') && x.txId==null && cands.includes(x.msg));
+  }
+  if(!n) return;
+  n.msg = newMsg.slice(0,480);
+  n.txId = h.id;
+  _saveNotifLocal();
+  if(!_NOTIF_LOCAL_ONLY_TYPES.has(n.type)) _patchNotifRTDB({[`items/${n.id}/msg`]: n.msg, [`items/${n.id}/txId`]: h.id});
+  const nc = document.getElementById('notifCenter');
+  if(nc && nc.classList.contains('on')) renderNotifCenter();
 }
 
 // ── Edit Transaksi ──
@@ -7849,6 +7927,10 @@ function saveEditedTx(){
     }
   }
 
+  // Nilai lama disimpan untuk catatan notifikasi perubahan
+  const _old = { amt:Math.abs(h.amt), cat:h.cat, src:h.src, dest:h.dest, ts:h.ts,
+                 name:(h.langKey ? (T(h.langKey)||h.name) : h.name) };
+
   // ── Lolos validasi → balikkan efek lama, terapkan efek baru ──
   _reverseHistoryEffect(h);
   _applyHistoryEffect(h.type, newSwid, newDwid, rawAmt);
@@ -7866,6 +7948,9 @@ function saveEditedTx(){
   const swObj = wallets.find(w=>w.id===newSwid), dwObj = wallets.find(w=>w.id===newDwid);
   h.src  = swObj ? `${swObj.bank} ••••${swObj.num}` : (lang==='id'?'Saldo Utama':'Main Balance');
   h.dest = dwObj ? `${dwObj.bank} ••••${dwObj.num}` : (lang==='id'?'Saldo Utama':'Main Balance');
+
+  _syncTxNotifOnEdit(h, _old);
+  _notifyTxEdited(h, _old, rawAmt, newCat);
 
   recalcTotalBalance();
   updateAllAmounts();
@@ -10706,7 +10791,7 @@ function completeTx(){
     renderRecentTxList();
     if(appSettings.notifTx){
       addNotif('tx', '🏧 ' + (lang==='id'?'Tarik Tunai':'Cash Withdrawal'),
-        `${fmt(rp)} ${srcLabel} → ${cashWallet.bank} ••••${cashWallet.num}`);
+        `${fmt(rp)} ${srcLabel} → ${cashWallet.bank} ••••${cashWallet.num}`, {txId:hItem.id});
     }
     refreshAnalytics();
     closeAddModal(); switchTab('home');
@@ -10790,7 +10875,7 @@ function completeTx(){
     : isTransfer
     ? `${fmt(rp)} ${srcLabel} → ${destLabel}`
     : `-${fmt(rp)} ${lang==='id'?'dari':'from'} ${srcLabel}`;
-  if(appSettings.notifTx) addNotif(notifType, notifTitle, notifMsg);
+  if(appSettings.notifTx) addNotif(notifType, notifTitle, notifMsg, {txId:hItem.id});
 
   // ── Cek peringatan anggaran (hanya relevan untuk expense) ──
   if(isExpense){
@@ -12682,7 +12767,7 @@ async function enterApp(initialState){
     // State baru (user baru) — semua sudah di-inisialisasi ke nilai default kosong
     historyItems=[]; goals=[]; homeCards=[]; scheduledTx=[]; scheduledLog=[]; wallets=[]; notifications=[]; balance=0;
     tagihan=[]; tagihanRiwayatBulanan=[]; budgets=[]; mainBudgetWalletIds=[]; customCategories=[]; debts=[];
-    appSettings = {biometric:true,twoFA:false,privacyMode:false,notifTx:true,notifBudget:true,notifGoal:true,notifGold:true,notifTips:true,notifPromo:false,quietHours:true};
+    appSettings = {biometric:true,twoFA:false,privacyMode:false,notifTx:true,notifBudget:true,notifGoal:true,notifGold:true,notifTips:true,notifPromo:false,quietHours:true,quietStart:'22:00',quietEnd:'07:00'};
     applyPrivacyMode();
     applyThemeColor(currentThemeId, {save:false});
   }
@@ -12825,7 +12910,7 @@ async function doLogout(){
   // kembali termuat lewat _loadNotifFromRTDB(), tidak hilang lagi.
   notifications=[]; historyItems=[]; goals=[]; homeCards=[]; scheduledTx=[]; scheduledLog=[]; wallets=[];
   balance=0; savedPin=''; lockPinBuf=''; quickLoginEnabled=false;
-  appSettings = {biometric:true,twoFA:false,privacyMode:false,notifTx:true,notifBudget:true,notifGoal:true,notifGold:true,notifTips:true,notifPromo:false,quietHours:true};
+  appSettings = {biometric:true,twoFA:false,privacyMode:false,notifTx:true,notifBudget:true,notifGoal:true,notifGold:true,notifTips:true,notifPromo:false,quietHours:true,quietStart:'22:00',quietEnd:'07:00'};
   applyPrivacyMode();
   const adminRow = document.getElementById('st-admin-console-row');
   if(adminRow) adminRow.style.display = 'none';

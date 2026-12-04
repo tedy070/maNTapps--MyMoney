@@ -4282,6 +4282,21 @@ function _saveNotifLocal(){
   } catch(e){ console.warn('notif save error:',e); }
 }
 
+// Sisakan hanya 1 notifikasi kurs per slot 30 menit (yang terbaru); sisanya yang menumpuk dihapus.
+function _dedupeRateNotifs(){
+  const seen = new Set(), keep = [];
+  const sorted = notifications.slice().sort((a,b)=> new Date(b.time) - new Date(a.time));
+  let removed = 0;
+  sorted.forEach(n=>{
+    if(n.type!=='rate'){ keep.push(n); return; }
+    const k = _rateNotifSlotKey(new Date(n.time));
+    if(seen.has(k)){ removed++; return; }
+    seen.add(k); keep.push(n);
+  });
+  if(removed){ notifications = keep; try{ _saveNotifLocal(); }catch(e){} updateNotifBadge(); }
+  return removed;
+}
+
 /* ── Load dari localStorage (dipanggil setelah user login) ── */
 function _loadNotifLocal(){
   try{
@@ -4302,6 +4317,7 @@ function _loadNotifLocal(){
     // Restore notifId agar tidak overlap
     const savedId = parseInt(localStorage.getItem(_notifKey()+'_id')||'0');
     notifId = Math.max(notifId, savedId, notifications.length);
+    _dedupeRateNotifs();
     updateNotifBadge();
   } catch(e){ console.warn('notif load error:',e); }
 }
@@ -4721,6 +4737,11 @@ async function _clearNotifRTDB(){
 }
 
 function addNotif(type,title,msg,meta){
+  // Notifikasi kurs & emas: maks 1 per slot 30 menit (48/hari, 2/jam) — dijaga di satu pintu ini
+  if(type==='rate'){
+    if(!_rateNotifAllowed()) return;
+    _rateNotifMarkSent();
+  }
   const item = {id:notifId++, type, title, msg, time:new Date(), unread:true};
   // txId = id historyItem terkait, supaya notifikasi bisa ikut di-update saat transaksi diedit
   if(meta && meta.txId!=null) item.txId = meta.txId;
@@ -8595,6 +8616,24 @@ function autoRotateBanner(){
   const maxMode = window._goldData ? 2 : 0;
   _rateBannerMode = (_rateBannerMode + 1) % (maxMode + 1);
   updateRateBannerDisplay();
+}
+
+// Batas notifikasi "Kurs & Emas Diperbarui": maks 48x/hari = 2x/jam.
+// Hari dibagi 48 slot @30 menit; tiap slot hanya boleh menghasilkan 1 notifikasi.
+function _rateNotifSlotKey(d){
+  const pad = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}-${pad(d.getHours())}-${d.getMinutes()<30?0:1}`;
+}
+function _rateNotifAllowed(){
+  const now = new Date(), key = _rateNotifSlotKey(now);
+  // 1) slot terakhir yang sudah dinotifikasi (tahan reload/aplikasi dibuka ulang)
+  try{ if(localStorage.getItem('rateNotifSlot') === key) return false; }catch(e){}
+  // 2) cadangan: sudah ada notifikasi 'rate' di slot yang sama pada daftar notifikasi
+  if(notifications.some(n => n.type==='rate' && _rateNotifSlotKey(new Date(n.time)) === key)) return false;
+  return true;
+}
+function _rateNotifMarkSent(){
+  try{ localStorage.setItem('rateNotifSlot', _rateNotifSlotKey(new Date())); }catch(e){}
 }
 
 async function fetchRate(){

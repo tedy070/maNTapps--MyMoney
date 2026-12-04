@@ -1984,6 +1984,7 @@ body{background:var(--bg);transition:background .35s;}
 .sch-t-transfer{--c:var(--blue2);--cb:rgba(42,111,214,.12);}
 .sch-t-neutral{--c:var(--t3);--cb:var(--surface2);}
 #schedListView{min-height:230px;}
+#schedPanel.is-create #schedListView{display:none !important;}
 .sch-card{background:var(--surface2);border-radius:16px;padding:14px;margin-bottom:10px;}
 .sch-top{display:flex;align-items:center;gap:12px;}
 .sch-ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--cb);color:var(--c);flex-shrink:0;}
@@ -8878,6 +8879,8 @@ function applyLang(){
   if(document.getElementById('sv-tagihan-panel')&&document.getElementById('sv-tagihan-panel').style.display!=='none'){
     renderTagihanList();
   }
+  // Mode Terjadwal: applyLang menimpa judul/tombol/label tanggal → terapkan ulang tampilan jadwal
+  try{ if(typeof _txMode!=='undefined' && _txMode==='sched' && typeof _schedApplyView==='function') _schedApplyView(); }catch(e){}
 }
 function openLangOverlay(){document.getElementById('langOvr').classList.add('on');}
 function closeLangOverlay(){document.getElementById('langOvr').classList.remove('on');}
@@ -9719,11 +9722,13 @@ function setTxMode(mode){
 function _schedApplyView(){
   const sched = _txMode==='sched', create = sched && _schedView==='create';
   const $ = id => document.getElementById(id);
+  try{ $('schedPanel').classList.toggle('is-create', create); }catch(e){}
   $('schm-normal').classList.toggle('on', !sched);
   $('schm-sched').classList.toggle('on', sched);
   $('schm-normal-t').textContent = _sL('Normal','Normal');
   $('schm-sched-t').textContent  = _sL('Terjadwal','Scheduled');
   $('schedPanel').style.display = sched ? 'block' : 'none';
+  const _slv = $('schedListView'); if(_slv){ if(create){ _slv.innerHTML=''; _slv.style.setProperty('display','none','important'); } else _slv.style.removeProperty('display'); }   // daftar jadwal disembunyikan di halaman Buat/Edit Jadwal
   $('txFormWrap').style.display = (!sched || create) ? 'block' : 'none';
   $('txTypeToggle').style.display = create ? 'none' : 'flex';
   $('schedRepeatWrap').style.display = create ? 'block' : 'none';
@@ -9795,7 +9800,7 @@ function startSchedCreate(type){
   _schedEditId = null;
   _schedResetForm();
   _schedView = 'create';
-  setTxType(type);
+  try{ setTxType(type); }catch(e){ console.warn('setTxType', e); txType = type; }
   document.getElementById('schFreq').value = 'monthly';
   _schedApplyView();
 }
@@ -9809,7 +9814,7 @@ function openSchedEdit(id){
   _schedView = 'create';
   selSource = s.srcKey || null;
   selDest   = s.destKey || 'main';
-  setTxType(s.type);                       // membangun ulang grid kartu, mempertahankan pilihan di atas
+  try{ setTxType(s.type); }catch(e){ console.warn('setTxType', e); txType = s.type; }   // membangun ulang grid kartu, mempertahankan pilihan di atas
   // kategori
   selCat = s.cat; selCatColor = s.catColor || '';
   try{ const c = allPickableCats().find(x=>x.id===s.cat); selCatIco = c ? catIconInnerHtml(c) : ''; }catch(e){ selCatIco=''; }

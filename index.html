@@ -1995,6 +1995,9 @@ body{background:var(--bg);transition:background .35s;}
 .sch-foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);}
 .sch-next{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t3);}
 .sch-acts{display:flex;align-items:center;gap:6px;}
+.sch-edit{width:32px;height:32px;border:none;background:transparent;color:var(--t3);display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px;}
+.sch-edit:active{background:var(--surface2);color:var(--blue2);}
+.sch-edit svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .sch-del{width:32px;height:32px;border:none;background:transparent;color:var(--t3);display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px;}
 .sch-tg{width:44px;height:26px;border:none;border-radius:13px;background:var(--border);padding:3px;display:flex;justify-content:flex-start;cursor:pointer;}
 .sch-tg.on{background:var(--blue2);justify-content:flex-end;}
@@ -9545,6 +9548,8 @@ let scheduledTx = [], scheduledLog = [];
 let schedIdCtr = 1, schedLogIdCtr = 1, _schedReady = false, _schedTimer = null;
 let _txMode = 'normal';      // 'normal' | 'sched'
 let _schedView = 'list';     // 'list' | 'hist' | 'create'
+let _schedEditId = null;     // id jadwal yang sedang diedit (null = mode buat baru)
+let _schedEditAmtInput = 0;  // nilai input jumlah saat form edit dibuka (untuk deteksi 'jumlah tidak diubah')
 const _schedOrig = {};
 let _schedLockH = 0;   // tinggi sheet halaman Normal → dipakai sebagai tinggi minimum halaman Terjadwal
 const SCHED_MAX = 30, SCHED_LOG_MAX = 60;
@@ -9557,6 +9562,7 @@ const SCH_IC = {
   chev:'<polyline points="6,9 12,15 18,9"/>',
   plus:'<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>',
   trash:'<polyline points="3,6 5,6 21,6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>'
 };
 const _schSvg = p => '<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
@@ -9707,6 +9713,7 @@ function setTxMode(mode){
   }
   _txMode = mode;
   if(mode==='sched') _schedView = 'list';
+  if(_schedEditId!=null){ _schedEditId = null; _schedResetForm(); }   // batal edit → bersihkan form
   _schedApplyView();
 }
 function _schedApplyView(){
@@ -9726,9 +9733,10 @@ function _schedApplyView(){
   const _sheet = document.querySelector('#addModal .msheet');
   if(_sheet) _sheet.style.minHeight = (sched && _schedLockH) ? _schedLockH+'px' : '';
   const typeName = {expense:_sL('Pengeluaran','Expense'), income:_sL('Pemasukan','Income'), transfer:'Transfer'}[txType] || '';
-  $('m-title').textContent = create ? _sL('Jadwal '+typeName,'Scheduled '+typeName) : (sched ? _sL('Transaksi Terjadwal','Scheduled Transactions') : T('m-title'));
-  $('m-complete').textContent = create ? _sL('Simpan Jadwal','Save Schedule') : T('m-complete');
-  $('m-date').textContent = create ? _sL('TANGGAL MULAI','START DATE') : _schedOrig.dateLbl;
+  const editing = create && _schedEditId!=null;
+  $('m-title').textContent = editing ? _sL('Edit Jadwal '+typeName,'Edit Scheduled '+typeName) : (create ? _sL('Jadwal '+typeName,'Scheduled '+typeName) : (sched ? _sL('Transaksi Terjadwal','Scheduled Transactions') : T('m-title')));
+  $('m-complete').textContent = editing ? _sL('Simpan Perubahan','Save Changes') : (create ? _sL('Simpan Jadwal','Save Schedule') : T('m-complete'));
+  $('m-date').textContent = editing ? _sL('JATUH TEMPO BERIKUTNYA','NEXT DUE DATE') : (create ? _sL('TANGGAL MULAI','START DATE') : _schedOrig.dateLbl);
   const _di = $('txDateInput'); if(_di){ if(create) _di.min = _todayKey(); else _di.removeAttribute('min'); }
   if(create){
     $('schFreqLbl').textContent = _sL('PENGULANGAN','REPEAT');
@@ -9770,7 +9778,7 @@ function _schedCloseMenus(){
   ['schViewMenu','schNewMenu'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display='none'; });
 }
 document.addEventListener('click', e=>{ if(!e.target.closest('.sch-dd')) _schedCloseMenus(); });
-function setSchedView(v){ _schedCloseMenus(); _schedView = v; _schedApplyView(); }
+function setSchedView(v){ _schedCloseMenus(); if(_schedEditId!=null){ _schedEditId=null; _schedResetForm(); } _schedView = v; _schedApplyView(); }
 
 function _schedResetForm(){
   rawAmountNum = 0; selSource = null; selDest = 'main';
@@ -9784,6 +9792,7 @@ function _schedResetForm(){
 }
 function startSchedCreate(type){
   _schedCloseMenus();
+  _schedEditId = null;
   _schedResetForm();
   _schedView = 'create';
   setTxType(type);
@@ -9791,7 +9800,39 @@ function startSchedCreate(type){
   _schedApplyView();
 }
 
-// ══ Simpan jadwal baru ══
+// ══ Edit jadwal yang sudah ada (memakai ulang form Buat Jadwal) ══
+function openSchedEdit(id){
+  const s = scheduledTx.find(x=>x.id===id); if(!s) return;
+  _schedCloseMenus();
+  _schedResetForm();
+  _schedEditId = id;
+  _schedView = 'create';
+  selSource = s.srcKey || null;
+  selDest   = s.destKey || 'main';
+  setTxType(s.type);                       // membangun ulang grid kartu, mempertahankan pilihan di atas
+  // kategori
+  selCat = s.cat; selCatColor = s.catColor || '';
+  try{ const c = allPickableCats().find(x=>x.id===s.cat); selCatIco = c ? catIconInnerHtml(c) : ''; }catch(e){ selCatIco=''; }
+  const ct = document.getElementById('catSelTxt');
+  try{ const c = allPickableCats().find(x=>x.id===s.cat); ct.textContent = c ? catLabel(c) : catDisplayName(s.cat); }catch(e){ ct.textContent = s.cat; }
+  ct.classList.add('sel');
+  // jumlah (mode USD: input dalam USD utuh, sama seperti saat membuat jadwal)
+  const inp = document.getElementById('amountRaw');
+  inp.value = String(isModeRp() ? Math.round(s.amt) : Math.round(s.amt / exRate));
+  formatAmountInput(inp);
+  _schedEditAmtInput = rawAmountNum;
+  document.getElementById('noteInput').value = s.name || '';
+  const di = document.getElementById('txDateInput');
+  const today = _todayKey();
+  if(di){ di.min = today; di.value = (s.nextDue && s.nextDue >= today) ? s.nextDue : today; }
+  _schedApplyView();
+  document.getElementById('schFreq').value = s.freq || 'monthly';
+  updateSrcBalInfo(); updateTxSummary();
+  const sh = document.querySelector('#addModal .msheet-body') || document.querySelector('#addModal .msheet');
+  if(sh) sh.scrollTop = 0;
+}
+
+// ══ Simpan jadwal baru / perubahan jadwal ══
 function saveSchedule(){
   const bad = m => { toast('⚠️ '+m); };
   if(!rawAmountNum || rawAmountNum<=0) return bad(_sL('Masukkan jumlah yang valid!','Please enter a valid amount!'));
@@ -9805,7 +9846,31 @@ function saveSchedule(){
     const a = getSourceWallet(), b = getDestWallet();
     if((a?a.id:null) === (b?b.id:null)) return bad(_sL('Kartu sumber dan tujuan tidak boleh sama','Source and destination must differ'));
   }
-  if(scheduledTx.length >= SCHED_MAX) return bad(_sL(`Maksimal ${SCHED_MAX} jadwal`,`Maximum ${SCHED_MAX} schedules`));
+  if(_schedEditId==null && scheduledTx.length >= SCHED_MAX) return bad(_sL(`Maksimal ${SCHED_MAX} jadwal`,`Maximum ${SCHED_MAX} schedules`));
+  if(_schedEditId!=null){
+    const es = scheduledTx.find(x=>x.id===_schedEditId);
+    if(!es){ _schedEditId=null; return bad(_sL('Jadwal tidak ditemukan','Schedule not found')); }
+    // Jumlah tidak diubah → pertahankan nominal asli (hindari selisih pembulatan di mode USD)
+    const rpE = (rawAmountNum===_schedEditAmtInput) ? es.amt : (isModeRp() ? rawAmountNum : Math.round(rawAmountNum * exRate));
+    const nameE = (document.getElementById('noteInput').value.trim() || catDisplayName(selCat)).slice(0,200);
+    const freqE = document.getElementById('schFreq').value || 'monthly';
+    const dateChanged = dateVal !== es.nextDue || freqE !== es.freq;
+    es.amt = rpE; es.cat = selCat; es.catColor = selCatColor || ''; es.name = nameE;
+    es.srcKey = selSource || '';
+    es.destKey = es.type==='expense' ? '' : (selDest || 'main');
+    es.freq = freqE;
+    es.nextDue = dateVal;
+    if(dateChanged){ const dd = _dparse(dateVal); es.anchorDay = dd.getDate(); es.anchorMonth = dd.getMonth(); }
+    es.failedOn = '';
+    _schedEditId = null;
+    _schedResetForm();
+    _schedView = 'list';
+    _schedApplyView();
+    toast('✅ '+_sL(`Jadwal "${nameE}" diperbarui`,`Schedule "${nameE}" updated`));
+    fbAutoSave();
+    runDueSchedules();
+    return;
+  }
   const rp = isModeRp() ? rawAmountNum : Math.round(rawAmountNum * exRate);
   const d = _dparse(dateVal);
   const name = (document.getElementById('noteInput').value.trim() || catDisplayName(selCat)).slice(0,200);
@@ -9881,7 +9946,7 @@ function _schedRenderBody(){
       <div class="sch-main"><div class="sch-name">${escapeHtml(s.name)}</div><div class="sch-meta">${escapeHtml(_schedFreqText(s))} · ${escapeHtml(where)}</div></div>
       <div class="sch-amt">${sign}${fmt(s.amt)}</div></div>${fail}
       <div class="sch-foot"><div class="sch-next">${_schSvg(SCH_IC.cal)}${next}</div>
-      <div class="sch-acts"><button class="sch-del" aria-label="${_sL('Hapus jadwal','Delete schedule')}" onclick="deleteSched(${s.id})">${_schSvg(SCH_IC.trash)}</button>
+      <div class="sch-acts"><button class="sch-edit" aria-label="${_sL('Edit jadwal','Edit schedule')}" onclick="openSchedEdit(${s.id})">${_schSvg(SCH_IC.edit)}</button><button class="sch-del" aria-label="${_sL('Hapus jadwal','Delete schedule')}" onclick="deleteSched(${s.id})">${_schSvg(SCH_IC.trash)}</button>
       <button class="sch-tg${s.active?' on':''}" aria-label="${_sL('Aktif / jeda','Active / pause')}" onclick="toggleSched(${s.id})"><span></span></button></div></div></div>`;
   }).join('');
 }
@@ -9950,14 +10015,14 @@ const GUIDE_CHAPTERS = [
            'Isi form seperti transaksi biasa, lalu pilih Pengulangan (harian, mingguan, bulanan, tahunan) dan Tanggal Mulai (tidak boleh di masa lalu).',
            'Jadwal berjalan otomatis saat aplikasi dibuka pada atau setelah tanggal jatuh tempo; hasilnya masuk ke riwayat transaksi dan notifikasi.',
            'Jika saldo kartu tidak cukup, jadwal dicatat Gagal di Riwayat dan dicoba lagi otomatis pada pengecekan berikutnya.',
-           'Gunakan saklar di kartu jadwal untuk menjeda/mengaktifkan, dan ikon tempat sampah untuk menghapus (transaksi yang sudah berjalan tetap ada).'],
+           'Gunakan saklar di kartu jadwal untuk menjeda/mengaktifkan, ikon pensil untuk mengedit (jumlah, kartu, kategori, catatan, pengulangan, jatuh tempo berikutnya), dan ikon tempat sampah untuk menghapus (transaksi yang sudah berjalan tetap ada).'],
        en:['Tap + and choose the Scheduled mode at the top (next to Normal).',
            'The left dropdown has My Schedules (your list) and History (schedules that already ran, succeeded or failed).',
            'The right "New Schedule" dropdown → choose Expense, Income, or Transfer.',
            'Fill in the form like a normal transaction, then choose Repeat (daily, weekly, monthly, yearly) and a Start Date (not in the past).',
            'Schedules run automatically when the app is opened on or after the due date; results appear in transaction history and notifications.',
            'If a card balance is insufficient, the run is logged as Failed in History and retried automatically on the next check.',
-           'Use the switch on a schedule card to pause/resume, and the trash icon to delete (transactions already created stay).']},
+           'Use the switch on a schedule card to pause/resume, the pencil icon to edit (amount, card, category, note, repeat, next due date), and the trash icon to delete (transactions already created stay).']},
    tip:['Tarik Tunai tidak bisa dijadwalkan (gunakan Transfer ke kartu Cash). Maksimal 30 jadwal.','Cash Withdrawal can\'t be scheduled (use a Transfer to a Cash card). Maximum 30 schedules.'],
    go:[['Buat jadwal','Create schedule','add']] },
 

@@ -9980,7 +9980,13 @@ function _schedRenderBody(){
     el.innerHTML = `<div class="sch-empty">${_sL('Belum ada jadwal.<br>Ketuk <b>Buat Jadwal</b> untuk membuat transaksi otomatis.','No schedules yet.<br>Tap <b>New Schedule</b> to create an automatic transaction.')}</div>`;
     return;
   }
-  el.innerHTML = scheduledTx.map(s=>{
+  // Urutkan dari jatuh tempo terdekat; jadwal yang dijeda di bawah (urut juga menurut tanggalnya)
+  const _sorted = scheduledTx.slice().sort((a,b)=>{
+    if(!!a.active !== !!b.active) return a.active ? -1 : 1;
+    const da = a.nextDue || '9999-12-31', db = b.nextDue || '9999-12-31';
+    return da < db ? -1 : da > db ? 1 : (a.id - b.id);
+  });
+  el.innerHTML = _sorted.map(s=>{
     const src = _schedKeyLabel(s.srcKey), dst = _schedKeyLabel(s.destKey);
     const where = s.type==='transfer' ? `${src} → ${dst}` : (s.type==='income' ? _sL('ke ','to ')+dst : src);
     const sign = s.type==='income' ? '+' : (s.type==='expense' ? '-' : '');

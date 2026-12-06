@@ -3475,7 +3475,10 @@ select.kp-in{appearance:auto;}
     <div id="gh-summary" style="margin-bottom:6px;"></div>
     <div id="gh-note" style="display:none;font-size:11px;color:var(--t3);background:var(--surface2);border-radius:10px;padding:8px 10px;margin-bottom:8px;"></div>
     <div id="gh-list" style="overflow-y:auto;max-height:44vh;display:flex;flex-direction:column;"></div>
-    <button class="btn btn-p" id="gh-add-btn" onclick="goalHistoryAddFunds()" style="margin-top:14px;">Tambah Dana</button>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn btn-p" id="gh-add-btn" onclick="goalHistoryAddFunds()" style="flex:1;">Tambah Dana</button>
+      <button class="btn" id="gh-sub-btn" onclick="goalHistorySubFunds()" style="flex:1;background:rgba(239,68,68,.1);color:var(--red);border:1.5px solid rgba(239,68,68,.35);">Kurangi Dana</button>
+    </div>
   </div>
 </div>
 
@@ -3613,6 +3616,11 @@ select.kp-in{appearance:auto;}
         <div style="font-size:12px;color:var(--t3);margin-top:2px;" id="qa-goal-name"></div>
       </div>
       <button class="mcls" onclick="closeQuickAddModal()"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <!-- Mode: tambah / kurangi dana -->
+    <div id="qa-mode" style="display:flex;gap:6px;background:var(--surface2);border-radius:12px;padding:4px;margin-bottom:14px;">
+      <button type="button" id="qa-mode-add" onclick="setQAMode('add')" style="flex:1;border:none;border-radius:9px;padding:9px 0;font-family:var(--f2);font-size:13px;font-weight:700;cursor:pointer;">Tambah</button>
+      <button type="button" id="qa-mode-sub" onclick="setQAMode('sub')" style="flex:1;border:none;border-radius:9px;padding:9px 0;font-family:var(--f2);font-size:13px;font-weight:700;cursor:pointer;">Kurangi</button>
     </div>
     <!-- Progress info -->
     <div style="background:var(--surface2);border-radius:14px;padding:14px;margin-bottom:18px;">
@@ -5919,7 +5927,7 @@ function renderGoals(){
           <div class="ctx-menu" style="display:none;">
             <div class="ctx-item" data-action="edit">${lblEdit}</div>
             ${g.type==='kpr'?`<div class="ctx-item" data-action="kpr">${_kt('Detail KPR','Mortgage details')}</div>`:''}
-            ${linked?'':`<div class="ctx-item" data-action="addfund">${lblAdd}</div>`}
+            ${linked?'':`<div class="ctx-item" data-action="addfund">${lblAdd}</div><div class="ctx-item" data-action="subfund">${lang==='id'?'Kurangi Dana':'Withdraw Funds'}</div>`}
             <div class="ctx-item danger" data-action="delete">${lblDelete}</div>
           </div>
         </button>
@@ -5962,6 +5970,7 @@ function renderGoals(){
       const action = ctxItem.dataset.action;
       if(action === 'edit')    openEditGoal(gid);
       if(action === 'addfund') quickAdd(gid);
+      if(action === 'subfund') quickAdd(gid,'sub');
       if(action === 'kpr')     openKprOverlay(gid,'data');
       if(action === 'delete')  _deleteGoalById(gid);
       return;
@@ -6018,10 +6027,11 @@ function _todayISO(){
   const d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function _logGoalFund(g, added, src){
+function _logGoalFund(g, added, src, out){
   if(!(added>0)) return;
   if(!Array.isArray(g.fundLog)) g.fundLog=[];
   const e={amt:added, ts:Date.now(), after:g.current, pct:g.target>0?Math.min(100,Math.round(g.current/g.target*100)):0};
+  if(out) e.out=true;      // pengurangan dana (amt tetap positif)
   if(src) e.src=src;
   g.fundLog.push(e);
 }
@@ -6152,10 +6162,10 @@ function goalStripHTML(g, pct){
 // Bar "bulan ini" dihitung dari g.fundLog bulan berjalan.
 function _goalThisMonthAdded(g){
   const n=new Date(), y=n.getFullYear(), m=n.getMonth();
-  return (g.fundLog||[]).reduce((sum,l)=>{
+  return Math.max(0,(g.fundLog||[]).reduce((sum,l)=>{
     const d=new Date(l.ts);
-    return (d.getFullYear()===y && d.getMonth()===m) ? sum+(l.amt||0) : sum;
-  },0);
+    return (d.getFullYear()===y && d.getMonth()===m) ? sum+(l.out?-(l.amt||0):(l.amt||0)) : sum;
+  },0));
 }
 function goalMonthlyHTML(g, pct){
   const id=lang==='id';
@@ -6195,7 +6205,7 @@ function openGoalHistory(id){
   if(ico){ ico.style.background=g.color+'18'; ico.innerHTML=goalIconSvg(g.name,g.color); }
   document.getElementById('gh-title').textContent=g.name;
   const log=(g.fundLog||[]).slice().sort((a,b)=>b.ts-a.ts);
-  document.getElementById('gh-sub').textContent=(idl?'Riwayat Tambah Dana · ':'Funds History · ')+log.length+(idl?' kali':' entries');
+  document.getElementById('gh-sub').textContent=(idl?'Riwayat Dana · ':'Funds History · ')+log.length+(idl?' catatan':' entries');
   document.getElementById('gh-summary').innerHTML=
     `<div class="goal-ams" style="margin-bottom:8px;"><span class="goal-cur">${fmt(g.current)}</span><span class="goal-tgt">${idl?'dari':'of'} ${fmt(g.target)}</span></div>`+
     `<div class="prog-w" style="margin-bottom:9px;"><div class="prog-f" style="width:${pct}%;"></div></div>`+
@@ -6206,7 +6216,7 @@ function openGoalHistory(id){
     noteEl.textContent=idl?'Sebagian data diambil dari notifikasi lama, mungkin tidak lengkap.':'Some entries were recovered from old notifications and may be incomplete.';
   } else noteEl.style.display='none';
   const loc=idl?'id-ID':'en-US';
-  const sumLog=log.reduce((s,l)=>s+l.amt,0);
+  const sumLog=log.reduce((s,l)=>s+(l.out?-l.amt:l.amt),0);
   const base=Math.max(0,g.current-sumLog);
   let html='';
   log.forEach(l=>{
@@ -6216,16 +6226,18 @@ function openGoalHistory(id){
     if(l.after!=null) sub=(idl?'Jadi ':'Now ')+fmt(l.after)+(l.pct!=null?' ('+l.pct+'%)':'');
     else if(l.pct!=null) sub=(idl?'Jadi ':'Now ')+l.pct+'%';
     const tag=l.legacy?` <span style="font-size:9px;color:var(--t3);border:1px solid var(--border);border-radius:5px;padding:1px 4px;">${idl?'data lama':'old data'}</span>`:'';
-    html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${dateTxt}${tag}</div><div class="h-t">${sub}</div></div><div class="h-a pos">+${fmt(l.amt)}</div></div>`;
+    const outTag = l.out ? ` <span style="font-size:9px;color:var(--red);border:1px solid var(--red);border-radius:5px;padding:1px 4px;">${idl?'dikurangi':'withdrawn'}</span>` : '';
+    html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${dateTxt}${tag}${outTag}</div><div class="h-t">${sub}</div></div><div class="h-a ${l.out?'neg':'pos'}">${l.out?'-':'+'}${fmt(l.amt)}</div></div>`;
   });
   if(base>0){
     html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${idl?'Saldo awal':'Initial balance'}</div><div class="h-t">${idl?'Sebelum pencatatan riwayat':'Before history tracking'}</div></div><div class="h-a" style="color:var(--t2);">${fmt(base)}</div></div>`;
   }
   if(!html){
-    html=`<div style="text-align:center;padding:26px 0;color:var(--t3);font-size:13px;">${idl?'Belum ada penambahan dana.':'No funds added yet.'}</div>`;
+    html=`<div style="text-align:center;padding:26px 0;color:var(--t3);font-size:13px;">${idl?'Belum ada riwayat dana.':'No funds history yet.'}</div>`;
   }
   document.getElementById('gh-list').innerHTML=html;
   document.getElementById('gh-add-btn').textContent=idl?'Tambah Dana':'Add Funds';
+  { const sb=document.getElementById('gh-sub-btn'); if(sb) sb.textContent=idl?'Kurangi Dana':'Withdraw Funds'; }
   document.getElementById('goalHistoryModal').classList.add('on');
 }
 function closeGoalHistoryModal(){ document.getElementById('goalHistoryModal').classList.remove('on'); _ghGoalId=null; }
@@ -6233,6 +6245,11 @@ function goalHistoryAddFunds(){
   const id=_ghGoalId;
   closeGoalHistoryModal();
   if(id!=null) quickAdd(id);
+}
+function goalHistorySubFunds(){
+  const id=_ghGoalId;
+  closeGoalHistoryModal();
+  if(id!=null) quickAdd(id,'sub');
 }
 // ══════════════════════════════════════════════════════════════
 // CARD GABUNGAN DI BERANDA (di samping Total Saldo)
@@ -6555,7 +6572,8 @@ function closeAllMenus(e){
 }
 document.addEventListener('click',closeAllMenus);
 let _qaGoalId = null;
-function quickAdd(id){
+let _qaMode = 'add';   // 'add' = tambah dana, 'sub' = kurangi dana
+function quickAdd(id, mode){
   closeAllMenus();
   const g = goals.find(x => x.id === id); if(!g) return;
   if(_goalLinkedWallet(g)){ toast(lang==='id'?'ℹ️ Tujuan ini terhubung ke kartu — dana bertambah otomatis':'ℹ️ This goal is connected to a card — funds add automatically'); return; }
@@ -6590,8 +6608,24 @@ function quickAdd(id){
   if(ePreview) ePreview.style.display = 'none';
   const eAmt = document.getElementById('qaAmount');
   if(eAmt) eAmt.value = '';
+  setQAMode(mode==='sub' ? 'sub' : 'add');
   document.getElementById('quickAddModal').classList.add('on');
   setTimeout(()=>{ if(eAmt) eAmt.focus(); }, 300);
+}
+// Ganti mode modal: tambah dana / kurangi dana (label, warna tombol, preview ikut berubah)
+function setQAMode(mode){
+  _qaMode = (mode==='sub') ? 'sub' : 'add';
+  const sub = _qaMode==='sub', isId = lang==='id';
+  const g = goals.find(x => x.id === _qaGoalId);
+  const t = document.getElementById('qa-title'); if(t) t.textContent = sub ? (isId?'Kurangi Dana':'Withdraw Funds') : (isId?'Tambah Dana':'Add Funds');
+  const l = document.getElementById('qa-amt-lbl'); if(l) l.textContent = sub ? (isId?'JUMLAH YANG DIKURANGI':'AMOUNT TO WITHDRAW') : (isId?'JUMLAH YANG DITAMBAHKAN':'AMOUNT TO ADD');
+  const b = document.getElementById('qa-save-btn');
+  if(b){ b.textContent = sub ? (isId?'Kurangi Dana':'Withdraw Funds') : (isId?'Tambah Dana':'Add Funds');
+         b.style.background = sub ? 'var(--red)' : ''; b.style.boxShadow = sub ? 'none' : ''; }
+  const ba = document.getElementById('qa-mode-add'), bs = document.getElementById('qa-mode-sub');
+  if(ba){ ba.textContent = isId?'Tambah':'Add'; ba.style.background = sub ? 'transparent' : 'var(--surface)'; ba.style.color = sub ? 'var(--t3)' : 'var(--blue2)'; ba.style.boxShadow = sub ? 'none' : '0 1px 4px rgba(0,0,0,.08)'; }
+  if(bs){ bs.textContent = isId?'Kurangi':'Withdraw'; bs.style.background = sub ? 'var(--surface)' : 'transparent'; bs.style.color = sub ? 'var(--red)' : 'var(--t3)'; bs.style.boxShadow = sub ? '0 1px 4px rgba(0,0,0,.08)' : 'none'; }
+  const a = document.getElementById('qaAmount'); if(a && g){ updateQAPreview(); }
 }
 function updateQAPreview(){
   const g = goals.find(x => x.id === _qaGoalId); if(!g) return;
@@ -6602,9 +6636,10 @@ function updateQAPreview(){
   const eAfterPct = document.getElementById('qa-after-pct');
   const ePreviewLbl = document.getElementById('qa-preview-lbl');
   if(raw <= 0){ if(ePreview) ePreview.style.display='none'; return; }
-  const after = Math.min(g.target, g.current + rp);
+  const sub = _qaMode==='sub';
+  const after = sub ? Math.max(0, g.current - rp) : Math.min(g.target, g.current + rp);
   const pctAfter = g.target > 0 ? Math.min(100, Math.round(after/g.target*100)) : 0;
-  if(ePreviewLbl) ePreviewLbl.textContent = lang==='id' ? 'Setelah ditambahkan:' : 'After adding:';
+  if(ePreviewLbl) ePreviewLbl.textContent = sub ? (lang==='id' ? 'Setelah dikurangi:' : 'After withdrawing:') : (lang==='id' ? 'Setelah ditambahkan:' : 'After adding:');
   if(eAfterVal) eAfterVal.textContent = fmt(after);
   if(eAfterPct) eAfterPct.textContent = pctAfter + '%';
   if(ePreview)  ePreview.style.display = 'block';
@@ -6612,6 +6647,7 @@ function updateQAPreview(){
 function closeQuickAddModal(){
   document.getElementById('quickAddModal').classList.remove('on');
   _qaGoalId = null;
+  _qaMode = 'add';
 }
 function confirmQuickAdd(){
   const g = goals.find(x => x.id === _qaGoalId); if(!g) return;
@@ -6622,6 +6658,20 @@ function confirmQuickAdd(){
   }
   const rp = isModeRp() ? raw : Math.round(raw * exRate);
   const _before = g.current;
+  if(_qaMode==='sub'){
+    // ── KURANGI DANA: tercatat di riwayat tujuan (fundLog, out:true) + notifikasi ──
+    if(!(_before>0)){ toast(lang==='id' ? '⚠️ Belum ada dana di tujuan ini' : '⚠️ No funds in this goal yet'); return; }
+    if(rp > _before){ toast(lang==='id' ? `⚠️ Melebihi dana terkumpul (${fmt(_before)})` : `⚠️ Exceeds saved amount (${fmt(_before)})`); return; }
+    g.current = _before - rp;
+    _logGoalFund(g, rp, null, true);
+    const pctS = g.target>0 ? Math.round((g.current / g.target) * 100) : 0;
+    if(appSettings.notifGoal) addNotif('goal', lang==='id' ? 'Dana Dikurangi' : 'Funds Withdrawn', `-${fmt(rp)} ← "${g.name}" · ${pctS}%`);
+    toast(`✅ -${fmt(rp)} ← ${g.name}`);
+    closeQuickAddModal();
+    renderGoals(); updateSavingsTotal();
+    fbAutoSave();
+    return;
+  }
   g.current = Math.min(g.target, g.current + rp);
   _logGoalFund(g, g.current - _before);
   const pct = Math.round((g.current / g.target) * 100);

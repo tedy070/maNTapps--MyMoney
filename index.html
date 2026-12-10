@@ -3315,6 +3315,7 @@ select.kp-in{appearance:auto;}
     <!-- NOTE -->
     <div class="albl" id="m-note">NOTE (OPTIONAL)</div>
     <textarea class="noteinput" id="noteInput" rows="2" placeholder="What was this for?"></textarea>
+    <div id="rincianPickWrap" style="display:none;margin:-4px 0 14px;"></div>
 
     <!-- PENGULANGAN (hanya mode Terjadwal) -->
     <div id="schedRepeatWrap" style="display:none;">
@@ -3606,7 +3607,8 @@ select.kp-in{appearance:auto;}
     <div class="albl">JUMLAH</div>
     <div class="awrap" style="margin-bottom:14px;"><span class="acurr" id="etxCurr">Rp</span><input class="ainput hv" type="text" inputmode="decimal" id="etxAmount" style="font-size:28px;" oninput="formatCurrencyInput(this)"></div>
     <div class="albl">KATEGORI</div>
-    <select id="etxCat" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select>
+    <select id="etxCat" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select></select>
+    <div id="etxRincRow" style="display:none;"><div class="albl">RINCIAN ANGGARAN</div><select id="etxRinc" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select></div>
     <div class="albl">TANGGAL</div>
     <input type="date" id="etxDate" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;box-sizing:border-box;">
     <div id="etxSrcRow" style="display:none;">
@@ -7973,6 +7975,7 @@ function openEditTx(id){
     srcSel.value = swid || '';
   }
 
+  refreshEditRincian(h.rincianId!=null ? h.rincianId : null);
   document.getElementById('editTxModal').classList.add('on');
 }
 function closeEditTxModal(){
@@ -8051,6 +8054,18 @@ function saveEditedTx(){
   h.src  = swObj ? `${swObj.bank} ••••${swObj.num}` : (lang==='id'?'Saldo Utama':'Main Balance');
   h.dest = dwObj ? `${dwObj.bank} ••••${dwObj.num}` : (lang==='id'?'Saldo Utama':'Main Balance');
 
+  // Rincian anggaran (hanya pengeluaran yang kategorinya punya anggaran berincian)
+  if(h.type==='expense'){
+    const rRow = document.getElementById('etxRincRow'), rSel = document.getElementById('etxRinc');
+    if(rRow && rRow.style.display!=='none' && rSel && rSel.value!==''){
+      const rid = parseInt(rSel.value,10), changed = (h.rincianId!==rid);
+      h.rincianId = rid;
+      if(changed && rid>0){
+        const bb = _budgetWithRincian(newCat, _periodeKeyOfDate(newTs)); const rr = bb && bb.rincian.find(x=>x.id===rid);
+        if(rr) h.name = rr.name;
+      }
+    } else delete h.rincianId;
+  }
   _syncTxNotifOnEdit(h, _old);
   _notifyTxEdited(h, _old, rawAmt, newCat);
 
@@ -9608,12 +9623,12 @@ function updateTxSummary() {
   preview.style.display = 'block';
 }
 
-function buildCatGrid(){const g=document.getElementById('catGrid');if(!g)return;g.innerHTML='';pickableCatsForTxType(txType).forEach(c=>{const d=document.createElement('div');d.className='cat-c'+(selCat===c.id?' sel':'');d.onclick=()=>selectCat(d,c);d.innerHTML=`<div class="cico-w"><div class="cico" style="background:${c.bg||c.color};">${catIconInnerHtml(c)}</div><div class="cchk"><svg viewBox="0 0 24 24"><polyline points="20,6 9,17 4,12"/></svg></div></div><div class="cnm">${escapeHtml(catLabel(c))}</div><div class="csub">${escapeHtml(catSub(c))}</div>`;g.appendChild(d);});}
+function buildCatGrid(){const g=document.getElementById('catGrid');if(!g)return;g.innerHTML='';pickableCatsForTxType(txType).forEach(c=>{const d=document.createElement('div');d.className='cat-c'+(selCat===c.id?' sel':'');d.onclick=()=>selectCat(d,c);d.innerHTML=`<div class="cico-w"><div class="cico" style="background:${c.bg||c.color};">${catIconInnerHtml(c)}</div><div class="cchk"><svg viewBox="0 0 24 24"><polyline points="20,6 9,17 4,12"/></svg></div></div><div class="cnm">${escapeHtml(catLabel(c))}</div><div class="csub">${escapeHtml(catSub(c))}</div>`;g.appendChild(d);});try{refreshRincianPicker();}catch(e){}}
 
 function openAddModal(){
   document.getElementById('addModal').classList.add('on');
   // Reset
-  txType='expense'; selSource=null; selDest='main'; rawAmountNum=0;
+  txType='expense'; selSource=null; selDest='main'; rawAmountNum=0; selRincianId=null;
   document.getElementById('amountRaw').value='';
   document.getElementById('amountPreview').textContent='';
   document.getElementById('txSummaryPreview').style.display='none';
@@ -9642,13 +9657,14 @@ function openAddModal(){
 function closeAddModal(){
   document.getElementById('addModal').classList.remove('on');
   _schedCloseMenus(); setTxMode('normal');
-  rawAmountNum=0;selCat='';selCatIco='';selCatColor='';selSource=null;selDest='main';
+  rawAmountNum=0;selCat='';selCatIco='';selCatColor='';selSource=null;selDest='main';selRincianId=null;
   document.getElementById('txSummaryPreview').style.display='none';
+  try{refreshRincianPicker();}catch(e){}
 }
 
 function openCatPicker(){document.getElementById('catPicker').classList.add('on');}
 function selectCat(el,c){document.querySelectorAll('.cat-c').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');selCat=c.id;selCatIco=catIconInnerHtml(c);selCatColor=c.bg||c.color;document.getElementById('catConfSub').textContent='SELECTED: 1 CATEGORY';}
-function confirmCat(){if(!selCat)return;const t=document.getElementById('catSelTxt');const cObj=allPickableCats().find(x=>x.id===selCat);t.textContent=cObj?catLabel(cObj):catDisplayName(selCat);t.classList.add('sel');document.getElementById('catPicker').classList.remove('on');}
+function confirmCat(){if(!selCat)return;const t=document.getElementById('catSelTxt');const cObj=allPickableCats().find(x=>x.id===selCat);t.textContent=cObj?catLabel(cObj):catDisplayName(selCat);t.classList.add('sel');document.getElementById('catPicker').classList.remove('on');selRincianId=null;refreshRincianPicker();}
 
 // ══════════════════════════════════════════════════════════════
 // TRANSAKSI TERJADWAL
@@ -9757,6 +9773,7 @@ function _schedExecOne(s, dueKey){
     dest: _schedKeyLabel(s.destKey), type: s.type, ts: when.getTime(),
     srcWalletId: swid, destWalletId: dwid, fromSched: true
   };
+  if(s.rincianId!=null) item.rincianId = s.rincianId;
   historyItems.unshift(item);
   return {ok:true, when};
 }
@@ -9903,7 +9920,7 @@ function _schedResetForm(){
   document.getElementById('amountPreview').textContent = '';
   document.getElementById('txSummaryPreview').style.display = 'none';
   document.getElementById('noteInput').value = '';
-  selCat = ''; selCatIco = ''; selCatColor = '';
+  selCat = ''; selCatIco = ''; selCatColor = ''; selRincianId = null;
   const t = document.getElementById('catSelTxt'); t.textContent = lang==='id' ? 'Pilih kategori' : 'Choose a category'; t.classList.remove('sel');
   const di = document.getElementById('txDateInput'); if(di){ di.value = _todayKey(); di.min = _todayKey(); }
 }
@@ -9944,6 +9961,7 @@ function openSchedEdit(id){
   if(di){ di.min = today; di.value = (s.nextDue && s.nextDue >= today) ? s.nextDue : today; }
   _schedApplyView();
   document.getElementById('schFreq').value = s.freq || 'monthly';
+  selRincianId = (s.rincianId!=null) ? s.rincianId : null; refreshRincianPicker();
   updateSrcBalInfo(); updateTxSummary();
   const sh = document.querySelector('#addModal .msheet-body') || document.querySelector('#addModal .msheet');
   if(sh) sh.scrollTop = 0;
@@ -9979,6 +9997,7 @@ function saveSchedule(){
     es.nextDue = dateVal;
     if(dateChanged){ const dd = _dparse(dateVal); es.anchorDay = dd.getDate(); es.anchorMonth = dd.getMonth(); }
     es.failedOn = '';
+    if(es.type==='expense'){ if(selRincianId!=null) es.rincianId = selRincianId; else delete es.rincianId; }
     _schedEditId = null;
     _schedResetForm();
     _schedView = 'list';
@@ -9998,6 +10017,7 @@ function saveSchedule(){
     startDate: dateVal, anchorDay: d.getDate(), anchorMonth: d.getMonth(),
     nextDue: dateVal, active: true, failedOn: ''
   };
+  if(txType==='expense' && selRincianId!=null) s.rincianId = selRincianId;
   scheduledTx.push(s);
   _schedResetForm();
   _schedView = 'list';
@@ -11052,6 +11072,7 @@ function completeTx(){
     srcWalletId:  srcWallet ? srcWallet.id : null,
     destWalletId: destWallet ? destWallet.id : null
   };
+  if(txType==='expense' && selRincianId!=null) hItem.rincianId = selRincianId;
   historyItems.unshift(hItem);
   // Reset filter ke bulan transaksi yang baru ditambahkan agar langsung terlihat
   histFilterYear  = now.getFullYear();
@@ -16270,6 +16291,195 @@ async function sendAdminReply(){
 }
 
 
+// ══════════════════════════════════════════════════════════════
+// RINCIAN ANGGARAN — anggaran boleh punya rincian (mis. Sewa 700.000 =
+// Kosan 550.000 + iCloud 59.000 + Lainnya (sisa otomatis)).
+// budget.rincian = [{id,name,amt}], budget.rincianSeq = counter id.
+// Transaksi/jadwal boleh membawa rincianId (0 = "Lainnya").
+// Tanpa rincian → tampilan & perilaku anggaran tidak berubah sama sekali.
+// ══════════════════════════════════════════════════════════════
+let selRincianId = null;               // pilihan di form transaksi/jadwal (null = belum, 0 = Lainnya)
+const _angRincianOpen = new Set();     // id anggaran yang rinciannya sedang dibuka
+function _normRin(s){ return String(s||'').toLowerCase().replace(/\s+/g,' ').trim(); }
+function _periodeKeyOfDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }
+function _budgetWithRincian(catId, periodeKey){
+  if(!catId) return null;
+  return (budgets||[]).find(b => b.catId===catId && b.periode===periodeKey && b.active!==false
+                                 && Array.isArray(b.rincian) && b.rincian.length) || null;
+}
+// Hitung terpakai per rincian (dan sisanya "Lainnya") untuk satu anggaran.
+// Prioritas: rincianId di transaksi → kalau tidak ada, cocokkan nama catatan dengan nama rincian.
+function rincianUsage(b){
+  const used = {}; (b.rincian||[]).forEach(r => used[r.id] = 0);
+  let other = 0;
+  (historyItems||[]).forEach(h=>{
+    if(h.pos || isTarikTx(h)) return;
+    const d = new Date(h.ts||0);
+    if(_periodeKeyOfDate(d) !== b.periode) return;
+    if(matchAnggaranCatId(h) !== b.catId) return;
+    const amt = Math.abs(h.amt)||0;
+    let rid = null;
+    if(h.rincianId != null){
+      if(h.rincianId > 0 && used[h.rincianId] !== undefined) rid = h.rincianId;
+    } else {
+      const n = _normRin(h.langKey ? (T(h.langKey)||h.name) : h.name);
+      if(n){
+        const m = b.rincian.find(r => { const rn=_normRin(r.name); return rn.length>=3 && (n===rn || n.includes(rn)); });
+        if(m) rid = m.id;
+      }
+    }
+    if(rid!==null) used[rid] += amt; else other += amt;
+  });
+  return {used, other};
+}
+function _angRincianHtml(b){
+  if(!Array.isArray(b.rincian) || !b.rincian.length) return '';
+  const idl = lang==='id';
+  const u = rincianUsage(b);
+  const sum = b.rincian.reduce((t,r)=>t+(r.amt||0),0);
+  const lain = Math.max(0, b.nominal - sum);
+  const open = _angRincianOpen.has(b.id);
+  const row = (name, amtTxt, status, dot) => `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--border);"><span style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0;"></span><span style="flex:1;font-size:12.5px;color:var(--navy);font-weight:600;min-width:0;">${name}${status?` <span style="font-size:10px;font-weight:700;">${status}</span>`:''}</span><span style="font-family:var(--f);font-size:12.5px;font-weight:700;color:var(--navy);white-space:nowrap;">${amtTxt}</span></div>`;
+  const rows = b.rincian.map(r=>{
+    const sp = u.used[r.id]||0;
+    const st = sp >= r.amt ? `<span style="color:var(--green);">&#10003; ${idl?'Terbayar':'Paid'}</span>`
+             : sp > 0     ? `<span style="color:var(--orange);">${idl?'Terpakai':'Spent'} ${fmt(sp)}</span>` : '';
+    return row(escapeHtml(r.name), fmt(r.amt), st, 'var(--blue2)');
+  }).join('');
+  const lainSt = u.other>0 ? `<span style="color:var(--t3);">${idl?'Terpakai':'Spent'} ${fmt(u.other)}</span>` : '';
+  const lainRow = row(`${idl?'Lainnya':'Other'} <span style="font-weight:400;color:var(--t3);font-size:11px;">(${idl?'sisa otomatis':'auto remainder'})</span>`, fmt(lain), lainSt, '#9aa5c0');
+  return `<div style="margin-top:10px;">
+    <div onclick="event.stopPropagation();toggleAnggaranRincian(${b.id})" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--surface2);border-radius:12px;cursor:pointer;">
+      <span style="font-size:12px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:6px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue2)" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>${idl?'Rincian':'Details'} (${b.rincian.length})</span>
+      <svg id="ang-rin-chev-${b.id}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--t3)" stroke-width="2.2" style="transition:transform .2s;transform:rotate(${open?180:0}deg);"><polyline points="6,9 12,15 18,9"/></svg>
+    </div>
+    <div id="ang-rin-body-${b.id}" style="display:${open?'block':'none'};padding:4px 12px 0;">${rows}${lainRow}<div style="display:flex;justify-content:space-between;padding:8px 0 2px;font-size:11px;color:var(--t3);"><span>${idl?'Total rincian':'Total details'}</span><b style="color:var(--navy);">${fmt(sum)} / ${fmt(b.nominal)}</b></div></div>
+  </div>`;
+}
+function toggleAnggaranRincian(id){
+  const open = !_angRincianOpen.has(id);
+  if(open) _angRincianOpen.add(id); else _angRincianOpen.delete(id);
+  const body = document.getElementById('ang-rin-body-'+id), chev = document.getElementById('ang-rin-chev-'+id);
+  if(body) body.style.display = open ? 'block' : 'none';
+  if(chev) chev.style.transform = `rotate(${open?180:0}deg)`;
+}
+
+// ── Editor rincian di form Anggaran ──
+let _angDraft = [];   // [{id|null, name, amt(string digit)}]
+function _digitsToInt(v){ return parseInt(String(v||'').replace(/[^0-9]/g,''))||0; }
+function _fmtDigits(v){ const n=_digitsToInt(v); return n ? n.toLocaleString('id-ID') : ''; }
+function renderAnggaranRincianEditor(){
+  const w = document.getElementById('anggaran-rincian-wrap'); if(!w) return;
+  const idl = lang==='id';
+  const inp = 'background:var(--surface2);border:1.5px solid transparent;border-radius:10px;padding:10px;font-family:var(--f2);font-size:13px;color:var(--navy);outline:none;';
+  const rows = _angDraft.map((r,i)=>`<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+      <input type="text" value="${escapeHtml(r.name||'')}" maxlength="40" placeholder="${idl?'Nama rincian':'Detail name'}" oninput="onAngRinInput(${i},'name',this)" style="${inp}flex:1.3;min-width:0;">
+      <input type="text" inputmode="numeric" value="${_fmtDigits(r.amt)}" placeholder="Rp" oninput="onAngRinInput(${i},'amt',this)" style="${inp}flex:1;min-width:0;text-align:right;">
+      <button type="button" onclick="delAnggaranRincian(${i})" aria-label="${idl?'Hapus rincian':'Delete detail'}" style="width:30px;height:30px;border-radius:50%;border:none;background:#FEE2E2;color:var(--red);font-weight:800;flex-shrink:0;cursor:pointer;">&times;</button>
+    </div>`).join('');
+  w.innerHTML = `<div style="margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;"><span style="font-family:var(--f);font-size:13px;font-weight:700;color:var(--navy);">${idl?'Rincian (Opsional)':'Details (Optional)'}</span><span style="font-size:11px;color:var(--t3);">${idl?'Kosongkan jika tidak perlu':'Leave empty if not needed'}</span></div>
+    ${rows}
+    <button type="button" onclick="addAnggaranRincian()" style="width:100%;border:1.5px dashed var(--blue2);background:transparent;color:var(--blue2);border-radius:10px;padding:9px;font-weight:700;font-size:12.5px;cursor:pointer;margin-bottom:${_angDraft.length?10:0}px;">+ ${idl?'Tambah rincian':'Add detail'}</button>
+    <div id="ang-rin-summary"></div>
+  </div>`;
+  _angRinUpdateSummary();
+}
+function _angRinUpdateSummary(){
+  const el = document.getElementById('ang-rin-summary'); if(!el) return;
+  if(!_angDraft.length){ el.innerHTML=''; return; }
+  const idl = lang==='id';
+  const nominal = getAnggaranNominal();
+  const sum = _angDraft.reduce((t,r)=>t+_digitsToInt(r.amt),0);
+  const over = sum > nominal;
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;background:${over?'#FEE2E2':'var(--surface2)'};border-radius:10px;padding:10px 12px;font-size:12px;">
+    <span style="color:${over?'var(--red)':'var(--t3)'};">${over?(idl?'Total rincian melebihi anggaran':'Details exceed the budget'):(idl?'Lainnya (sisa otomatis)':'Other (auto remainder)')}</span>
+    <b style="color:${over?'var(--red)':'var(--navy)'};">${over?'+'+fmt(sum-nominal):fmt(nominal-sum)}</b></div>`;
+}
+function addAnggaranRincian(){ _angDraft.push({id:null,name:'',amt:''}); renderAnggaranRincianEditor(); }
+function delAnggaranRincian(i){ _angDraft.splice(i,1); renderAnggaranRincianEditor(); }
+function onAngRinInput(i, field, el){
+  if(!_angDraft[i]) return;
+  if(field==='amt'){ const n=_digitsToInt(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; _angDraft[i].amt = String(n||''); }
+  else _angDraft[i].name = el.value;
+  _angRinUpdateSummary();
+}
+// Validasi & susun rincian dari draft. Return null kalau tidak valid (toast sudah ditampilkan).
+function _angCollectRincian(existing, nominal){
+  const idl = lang==='id';
+  let seq = Math.max((existing && existing.rincianSeq)||0, ...(_angDraft.map(r=>r.id||0)), 0);
+  const list = [];
+  for(const r of _angDraft){
+    const name = (r.name||'').trim(), amt = _digitsToInt(r.amt);
+    if(!name && !amt) continue;
+    if(!name){ toast(idl?'⚠️ Isi nama untuk setiap rincian':'⚠️ Enter a name for every detail'); return null; }
+    if(!amt){ toast(idl?`⚠️ Isi nominal untuk rincian "${name}"`:`⚠️ Enter an amount for "${name}"`); return null; }
+    list.push({id: r.id || ++seq, name: name.slice(0,40), amt});
+  }
+  const sum = list.reduce((t,r)=>t+r.amt,0);
+  if(sum > nominal){ toast(idl?`⚠️ Total rincian (${fmt(sum)}) melebihi anggaran (${fmt(nominal)})`:`⚠️ Details total (${fmt(sum)}) exceeds the budget (${fmt(nominal)})`); return null; }
+  return {list, seq, sum};
+}
+
+// ── Pilihan rincian di form Tambah Transaksi / Buat Jadwal ──
+function _rincianPeriodeForForm(){
+  const di = document.getElementById('txDateInput'); const v = (di && di.value) || '';
+  return /^\d{4}-\d{2}/.test(v) ? v.slice(0,7) : _periodeKeyOfDate(new Date());
+}
+function refreshRincianPicker(){
+  const wrap = document.getElementById('rincianPickWrap'); if(!wrap) return;
+  const b = (typeof txType!=='undefined' && txType==='expense') ? _budgetWithRincian(selCat, _rincianPeriodeForForm()) : null;
+  if(!b){ wrap.style.display='none'; wrap.innerHTML=''; selRincianId=null; return; }
+  if(selRincianId>0 && !b.rincian.some(r=>r.id===selRincianId)) selRincianId = null;
+  const idl = lang==='id';
+  const chip = (id,label,sub)=>{
+    const on = selRincianId===id;
+    return `<button type="button" onclick="pickRincian(${id})" style="border:1.5px solid ${on?'var(--blue2)':'transparent'};background:${on?'var(--blue2)':'var(--surface2)'};color:${on?'#fff':'var(--navy)'};border-radius:20px;padding:7px 12px;font-family:var(--f2);font-size:12.5px;font-weight:700;cursor:pointer;">${label}${sub?` <span style="font-weight:500;opacity:.75;font-size:11px;">${sub}</span>`:''}</button>`;
+  };
+  wrap.innerHTML = `<div class="albl" style="margin-bottom:6px;">${idl?'RINCIAN ANGGARAN (OPSIONAL)':'BUDGET DETAIL (OPTIONAL)'}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">${b.rincian.map(r=>chip(r.id, escapeHtml(r.name), fmt(r.amt))).join('')}${chip(0, idl?'Lainnya':'Other','')}</div>`;
+  wrap.style.display='block';
+}
+function pickRincian(id){
+  if(selRincianId===id){ selRincianId=null; refreshRincianPicker(); return; }
+  selRincianId = id;
+  if(id>0){
+    const b = _budgetWithRincian(selCat, _rincianPeriodeForForm());
+    const r = b && b.rincian.find(x=>x.id===id);
+    if(r){
+      document.getElementById('noteInput').value = r.name;
+      if(!(rawAmountNum>0)){
+        const inp = document.getElementById('amountRaw');
+        inp.value = String(isModeRp() ? Math.round(r.amt) : Math.round(r.amt/exRate));
+        formatAmountInput(inp);
+        try{ updateSrcBalInfo(); updateTxSummary(); }catch(e){}
+      }
+    }
+  }
+  refreshRincianPicker();
+}
+document.addEventListener('change', e=>{
+  const id = e.target && e.target.id;
+  if(id==='txDateInput') refreshRincianPicker();
+  else if(id==='etxCat' || id==='etxDate') refreshEditRincian();
+});
+
+// ── Pilihan rincian di form Edit Transaksi ──
+function refreshEditRincian(forced){
+  const row = document.getElementById('etxRincRow'), sel = document.getElementById('etxRinc'); if(!row||!sel) return;
+  const h = historyItems.find(x=>x.id===editingTxId);
+  if(!h || h.type!=='expense'){ row.style.display='none'; return; }
+  const cat = document.getElementById('etxCat').value, dv = document.getElementById('etxDate').value;
+  const per = dv ? dv.slice(0,7) : _periodeKeyOfDate(new Date(h.ts||Date.now()));
+  const b = _budgetWithRincian(cat, per);
+  if(!b){ row.style.display='none'; sel.innerHTML=''; return; }
+  const prev = (forced!==undefined) ? forced : (sel.value==='' ? null : parseInt(sel.value,10));
+  const idl = lang==='id';
+  sel.innerHTML = `<option value="">${idl?'— Tanpa rincian —':'— No detail —'}</option>` + b.rincian.map(r=>`<option value="${r.id}">${escapeHtml(r.name)} · ${fmt(r.amt)}</option>`).join('') + `<option value="0">${idl?'Lainnya':'Other'}</option>`;
+  sel.value = (prev!=null && (prev===0 || b.rincian.some(r=>r.id===prev))) ? String(prev) : '';
+  row.style.display='block';
+}
+
 function renderAnggaranList(){
   updateAnggaranBulanLabel();
   const monthBudgets = getBudgetsForMonth();
@@ -16428,6 +16638,7 @@ function renderAnggaranList(){
           <span style="font-family:var(--f);font-size:11px;font-weight:700;color:white;">${isActive?'ON':'OFF'}</span>
         </button>
       </div>
+      ${_angRincianHtml(b)}
     </div>`;
   }).join('');
 
@@ -16459,6 +16670,7 @@ function openTambahAnggaran(){
   selAnggaranCat = '';
   const pd = document.getElementById('anggaran-periode');
   if(pd) pd.value = `${anggaranYear}-${String(anggaranMonth+1).padStart(2,'0')}`;
+  _angDraft = []; renderAnggaranRincianEditor();
   buildAnggaranCatGrid();
   document.getElementById('anggaranModal').classList.add('on');
 }
@@ -16525,8 +16737,9 @@ function _parseCurrencyInputValue(elId){
 function formatAnggaranInput(el){
   let raw = el.value.replace(/[^0-9]/g,'');
   const num = parseInt(raw)||0;
-  if(raw===''){el.value='';return;}
+  if(raw===''){el.value='';try{_angRinUpdateSummary();}catch(e){} return;}
   el.value = num.toLocaleString('id-ID');
+  try{_angRinUpdateSummary();}catch(e){}
 }
 
 function getAnggaranNominal(){
@@ -16541,6 +16754,8 @@ function simpanAnggaran(){
   const periodeRaw = (document.getElementById('anggaran-periode').value||'').trim() || _anggaranPeriodeKey();
   const catatan = document.getElementById('anggaran-catatan').value.trim();
   const editId  = parseInt(document.getElementById('anggaran-edit-id').value)||0;
+  const _rin = _angCollectRincian(editId ? budgets.find(x=>x.id===editId) : null, nominal);
+  if(!_rin) return;
 
   if(editId){
     const b = budgets.find(x => x.id === editId);
@@ -16550,12 +16765,13 @@ function simpanAnggaran(){
       // field ini — kasih tebakan awal, tapi JANGAN timpa kalau user udah
       // pernah atur manual lewat popup "Atur Tipe Anggaran".
       if(!b.jatahTipe) b.jatahTipe = _guessJatahTipeForCat(selAnggaranCat);
+      if(_rin.list.length){ b.rincian = _rin.list; b.rincianSeq = _rin.seq; } else { delete b.rincian; }
     }
     toast('✅ Anggaran diperbarui');
   } else {
     const existing = budgets.find(b => b.catId===selAnggaranCat && b.periode===periodeRaw);
     if(existing){ toast('⚠️ Anggaran untuk kategori ini sudah ada di bulan ini'); return; }
-    budgets.push({ id:budgetIdCtr++, catId:selAnggaranCat, nominal, periode:periodeRaw, catatan, alerted80:false, alerted100:false, jatahTipe:_guessJatahTipeForCat(selAnggaranCat) });
+    budgets.push({ id:budgetIdCtr++, catId:selAnggaranCat, nominal, periode:periodeRaw, catatan, alerted80:false, alerted100:false, jatahTipe:_guessJatahTipeForCat(selAnggaranCat), ...(_rin.list.length ? {rincian:_rin.list, rincianSeq:_rin.seq} : {}) });
     toast('✅ Anggaran ditambahkan');
   }
   closeAnggaranModal();
@@ -16574,6 +16790,7 @@ function editAnggaran(id){
   document.getElementById('anggaran-delete-btn').style.display = 'block';
   const pd = document.getElementById('anggaran-periode');
   if(pd) pd.value = b.periode;
+  _angDraft = (b.rincian||[]).map(r=>({id:r.id, name:r.name, amt:String(r.amt)})); renderAnggaranRincianEditor();
   buildAnggaranCatGrid();
   document.getElementById('anggaranModal').classList.add('on');
 }
@@ -17065,9 +17282,10 @@ function closeAnggaranRiwayat(){
       <input type="month" id="anggaran-periode" style="flex:1;border:none;outline:none;background:transparent;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);">
     </div>
 
+    <div id="anggaran-rincian-wrap"></div>
     <!-- Catatan opsional -->
     <div style="font-family:var(--f);font-size:13px;font-weight:700;color:var(--navy);margin-bottom:8px;">Catatan (Opsional)</div>
-    <textarea id="anggaran-catatan" rows="2" placeholder="Tambahkan rincian anggaran..."
+    <textarea id="anggaran-catatan" rows="2" placeholder="Tambahkan catatan anggaran..."
       style="width:100%;background:var(--surface2);border:1.5px solid transparent;border-radius:12px;padding:12px 14px;font-family:var(--f2);font-size:13px;color:var(--navy);outline:none;resize:none;margin-bottom:20px;"
       onfocus="this.style.borderColor='var(--blue2)'" onblur="this.style.borderColor='transparent'"></textarea>
 

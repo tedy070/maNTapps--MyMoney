@@ -16480,6 +16480,107 @@ function refreshEditRincian(forced){
   row.style.display='block';
 }
 
+// ══════════════════════════════════════════════════════════════
+// SALIN ANGGARAN DARI BULAN LALU — di setiap bulan yang anggarannya kosong
+// atau belum lengkap, user bisa menyalin anggaran bulan sebelumnya
+// (semua / sebagian). Yang sudah ada di bulan tujuan tidak ikut disalin.
+// ══════════════════════════════════════════════════════════════
+let _cpaSel = new Set();
+function _anggaranPrevKey(){
+  let y = anggaranYear, m = anggaranMonth - 1;
+  if(m < 0){ m = 11; y--; }
+  return `${y}-${String(m+1).padStart(2,'0')}`;
+}
+function _periodeLabel(key){
+  const [y,m] = key.split('-').map(Number);
+  return new Date(y, m-1, 1).toLocaleDateString(lang==='id'?'id-ID':'en-US', {month:'long', year:'numeric'});
+}
+// Anggaran bulan lalu yang kategorinya belum punya anggaran di bulan yang sedang dilihat
+function _copyCandidates(){
+  const cur = _anggaranPeriodeKey(), prev = _anggaranPrevKey();
+  const have = new Set(budgets.filter(b=>b.periode===cur).map(b=>b.catId));
+  return budgets.filter(b => b.periode===prev && !have.has(b.catId) && allPickableCats().some(c=>c.id===b.catId));
+}
+function _copyBannerHtml(cands, whole){
+  const idl = lang==='id', prevLbl = _periodeLabel(_anggaranPrevKey()), curLbl = _periodeLabel(_anggaranPeriodeKey());
+  const total = cands.reduce((t,b)=>t+b.nominal,0);
+  const copyIco = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
+  if(!whole){
+    return `<div onclick="openCopyAnggaran()" style="display:flex;align-items:center;gap:10px;background:#EBF3FE;border:1.5px dashed var(--blue2);border-radius:14px;padding:11px 12px;margin-bottom:12px;cursor:pointer;">
+      <span style="color:var(--blue2);display:flex;">${copyIco}</span>
+      <span style="flex:1;font-size:12px;color:var(--navy);line-height:1.35;"><b>${cands.length} ${idl?'anggaran':'budgets'}</b> ${prevLbl} ${idl?'belum ada di bulan ini':'not yet in this month'}</span>
+      <span style="font-family:var(--f);font-size:12px;font-weight:800;color:#fff;background:var(--blue2);padding:7px 12px;border-radius:10px;">${idl?'Salin':'Copy'}</span></div>`;
+  }
+  return `<div style="background:var(--surface);border-radius:20px;padding:22px 18px;box-shadow:var(--sh2);text-align:center;">
+    <div style="width:54px;height:54px;border-radius:16px;background:#EBF3FE;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--blue2)" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+    <div style="font-family:var(--f);font-size:16px;font-weight:800;color:var(--navy);">${idl?'Anggaran':'Budgets for'} ${curLbl} ${idl?'belum dibuat':'not set yet'}</div>
+    <div style="font-size:12.5px;color:var(--t3);margin:6px 0 16px;">${idl?'Mulai dari anggaran bulan lalu atau buat yang baru.':'Start from last month or create a new one.'}</div>
+    <button onclick="openCopyAnggaran()" style="width:100%;border:none;border-radius:14px;padding:13px 14px;background:linear-gradient(135deg,#1A56C4,#2A6FD6);color:#fff;text-align:left;display:flex;align-items:center;gap:12px;cursor:pointer;margin-bottom:10px;box-shadow:0 6px 16px rgba(26,86,196,.25);">
+      ${copyIco}
+      <span style="flex:1;"><span style="display:block;font-family:var(--f);font-size:14px;font-weight:800;">${idl?'Sama seperti':'Same as'} ${prevLbl}</span><span style="display:block;font-size:11.5px;opacity:.85;margin-top:2px;">${cands.length} ${idl?'anggaran':'budgets'} · total ${fmt(total)}</span></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><polyline points="9,6 15,12 9,18"/></svg>
+    </button>
+    <button onclick="openTambahAnggaran()" style="width:100%;border:1.5px solid var(--blue2);border-radius:14px;padding:12px;background:transparent;color:var(--blue2);font-family:var(--f);font-size:13.5px;font-weight:800;cursor:pointer;">+ ${idl?'Buat anggaran baru':'Create new budget'}</button>
+  </div>`;
+}
+function openCopyAnggaran(){
+  const cands = _copyCandidates();
+  if(!cands.length){ toast(_sL('Tidak ada anggaran bulan lalu yang bisa disalin','No budgets from last month to copy')); return; }
+  _cpaSel = new Set(cands.map(b=>b.id));
+  renderCopyAnggaran();
+  document.getElementById('copyAnggaranModal').classList.add('on');
+}
+function closeCopyAnggaran(){ document.getElementById('copyAnggaranModal').classList.remove('on'); }
+function renderCopyAnggaran(){
+  const idl = lang==='id', cands = _copyCandidates();
+  const prevLbl = _periodeLabel(_anggaranPrevKey()), curLbl = _periodeLabel(_anggaranPeriodeKey());
+  const selTotal = cands.filter(b=>_cpaSel.has(b.id)).reduce((t,b)=>t+b.nominal,0);
+  const allOn = cands.length>0 && cands.every(b=>_cpaSel.has(b.id));
+  const rows = cands.map(b=>{
+    const c = allPickableCats().find(x=>x.id===b.catId); if(!c) return '';
+    const ck = _cpaSel.has(b.id), nr = Array.isArray(b.rincian) ? b.rincian.length : 0;
+    return `<div onclick="toggleCopyAng(${b.id})" style="display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--border);cursor:pointer;">
+      <span style="width:22px;height:22px;border-radius:7px;border:2px solid ${ck?'var(--blue2)':'var(--border)'};background:${ck?'var(--blue2)':'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ck?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="4,12 10,18 20,6"/></svg>':''}</span>
+      <span style="flex:1;min-width:0;"><span style="display:block;font-family:var(--f);font-size:14px;font-weight:700;color:var(--navy);">${escapeHtml(catLabel(c))}</span>${nr?`<span style="display:block;font-size:11px;color:var(--t3);margin-top:1px;">${nr} ${idl?'rincian ikut disalin':'details will be copied'}</span>`:''}</span>
+      <span style="font-family:var(--f);font-size:14px;font-weight:700;color:var(--navy);">${fmt(b.nominal)}</span></div>`;
+  }).join('');
+  document.getElementById('cpa-body').innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;background:var(--surface2);border-radius:12px;padding:11px 14px;margin-bottom:14px;font-size:13px;color:var(--navy);font-weight:600;flex-wrap:wrap;"><span style="color:var(--t3);font-weight:500;">${idl?'Dari':'From'}</span> ${prevLbl} <span style="color:var(--blue2);">&rarr;</span> <b>${curLbl}</b></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;"><span style="font-family:var(--f);font-size:13px;font-weight:700;color:var(--navy);">${idl?'Pilih anggaran':'Choose budgets'} (${_cpaSel.size} ${idl?'dari':'of'} ${cands.length})</span><span onclick="copyAngSelectAll()" style="font-size:12px;font-weight:700;color:var(--blue2);cursor:pointer;">${allOn?(idl?'Batal semua':'Clear all'):(idl?'Pilih semua':'Select all')}</span></div>
+    ${rows}
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 4px 4px;"><span style="font-size:12.5px;color:var(--t3);">${idl?'Total yang disalin':'Total to copy'}</span><b style="font-family:var(--f);font-size:16px;color:var(--navy);">${fmt(selTotal)}</b></div>
+    <div style="font-size:11px;color:var(--t3);padding:0 4px 14px;">${idl?'Terpakai mulai dari Rp 0. Nominal bisa diubah setelah disalin.':'Spent starts from 0. You can edit amounts after copying.'}</div>`;
+  const btn = document.getElementById('cpa-btn');
+  btn.textContent = _cpaSel.size ? (idl?`Salin ${_cpaSel.size} Anggaran`:`Copy ${_cpaSel.size} Budget${_cpaSel.size>1?'s':''}`) : (idl?'Pilih anggaran dahulu':'Choose budgets first');
+  btn.style.opacity = _cpaSel.size ? '1' : '.5';
+  document.getElementById('cpa-title').textContent = idl ? 'Salin Anggaran' : 'Copy Budgets';
+}
+function toggleCopyAng(id){ if(_cpaSel.has(id)) _cpaSel.delete(id); else _cpaSel.add(id); renderCopyAnggaran(); }
+function copyAngSelectAll(){
+  const cands = _copyCandidates();
+  if(cands.every(b=>_cpaSel.has(b.id))) _cpaSel.clear(); else cands.forEach(b=>_cpaSel.add(b.id));
+  renderCopyAnggaran();
+}
+function confirmCopyAnggaran(){
+  const cur = _anggaranPeriodeKey();
+  const picks = _copyCandidates().filter(b=>_cpaSel.has(b.id));   // dihitung ulang → hindari duplikat
+  if(!picks.length){ toast(_sL('⚠️ Pilih minimal satu anggaran','⚠️ Choose at least one budget')); return; }
+  picks.forEach(src=>{
+    const nb = { id:budgetIdCtr++, catId:src.catId, nominal:src.nominal, periode:cur, catatan:src.catatan||'',
+                 alerted80:false, alerted100:false, jatahTipe:src.jatahTipe || _guessJatahTipeForCat(src.catId) };
+    if(src.targetHarian > 0) nb.targetHarian = src.targetHarian;
+    if(Array.isArray(src.rincian) && src.rincian.length){
+      nb.rincian = src.rincian.map(r=>({id:r.id, name:r.name, amt:r.amt}));
+      nb.rincianSeq = Math.max(src.rincianSeq||0, ...src.rincian.map(r=>r.id||0));
+    }
+    budgets.push(nb);
+  });
+  closeCopyAnggaran();
+  renderAnggaranList();
+  toast('✅ ' + _sL(`${picks.length} anggaran disalin ke ${_periodeLabel(cur)}`, `${picks.length} budget(s) copied to ${_periodeLabel(cur)}`));
+  fbAutoSave();
+}
+
 function renderAnggaranList(){
   updateAnggaranBulanLabel();
   const monthBudgets = getBudgetsForMonth();
@@ -16515,6 +16616,11 @@ function renderAnggaranList(){
     pctEl.style.fontWeight = pct >= 100 ? '700' : 'normal';
   }
 
+  const _cands = _copyCandidates();
+  if(!monthBudgets.length && _cands.length){
+    list.innerHTML = _copyBannerHtml(_cands, true);
+    return;
+  }
   if(!monthBudgets.length){
     list.innerHTML = `<div style="text-align:center;padding:30px 0;color:var(--t3);font-size:13px;">
       <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--border)" stroke-width="1.5" style="display:block;margin:0 auto 10px;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
@@ -16523,7 +16629,7 @@ function renderAnggaranList(){
     return;
   }
 
-  list.innerHTML = monthBudgets.map(b => {
+  list.innerHTML = (_cands.length ? _copyBannerHtml(_cands, false) : '') + monthBudgets.map(b => {
     const c = allPickableCats().find(x => x.id === b.catId);
     if(!c) return '';
     const catName  = catLabel(c);
@@ -17297,6 +17403,23 @@ function closeAnggaranRiwayat(){
         Simpan Anggaran
       </button>
       <button id="anggaran-delete-btn" onclick="hapusAnggaran()" style="display:none;width:100%;padding:13px;border-radius:14px;background:rgba(239,68,68,.08);color:var(--red);border:1.5px solid rgba(239,68,68,.15);font-family:var(--f);font-size:14px;font-weight:700;cursor:pointer;">Hapus Anggaran</button>
+    </div>
+  </div>
+</div>
+
+<!-- SALIN ANGGARAN DARI BULAN LALU -->
+<div class="moverlay" id="copyAnggaranModal">
+  <div class="msheet">
+    <div class="msheet-body">
+      <div class="mhandle"></div>
+      <div class="mhdr">
+        <div class="mttl" id="cpa-title">Salin Anggaran</div>
+        <button class="mcls" onclick="closeCopyAnggaran()"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="cpa-body"></div>
+    </div>
+    <div class="msheet-foot">
+      <button id="cpa-btn" onclick="confirmCopyAnggaran()" style="width:100%;padding:16px;border:none;border-radius:14px;background:linear-gradient(135deg,var(--blue),var(--blue2));color:white;font-family:var(--f);font-size:15px;font-weight:700;cursor:pointer;">Salin Anggaran</button>
     </div>
   </div>
 </div>

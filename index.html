@@ -5959,7 +5959,9 @@ function _parseGram(v){
   const n = parseFloat(v); return (isNaN(n) || n < 0) ? 0 : n;
 }
 function _fmtGram(x, maxd){
-  return (Math.round((x||0)*1000)/1000).toLocaleString(lang==='id'?'id-ID':'en-US', {maximumFractionDigits: maxd==null?2:maxd});
+  // gram boleh desimal (mis. 4,0001 g) — tampil sampai 4 angka di belakang koma, tanpa nol berlebih
+  const d = maxd==null ? 4 : maxd;
+  return (Math.round((x||0)*Math.pow(10,d))/Math.pow(10,d)).toLocaleString(lang==='id'?'id-ID':'en-US', {maximumFractionDigits: d});
 }
 // target emas (Rp) = gram × harga emas hari ini
 function _maharSyncTarget(g){

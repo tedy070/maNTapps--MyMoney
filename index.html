@@ -5639,8 +5639,26 @@ function kprRecordInstallment(g, n, metode){
     pokok:Math.round(row.prin), bunga:Math.round(row.int)
   };
   k.riwayat.push(e);
+  _kprApplyFundDrop(g,e);
   _kprApplyTargetDrop(g,e);
+  _kprFixFundLog(g,e);
   return e;
+}
+// Angsuran dibayar dari dana tujuan: dana terkumpul berkurang + masuk Riwayat Dana (fundLog, out:true, src:'kpr').
+// e.cur = jumlah dana yang benar-benar dikurangkan (tidak bisa melebihi dana yang ada), dipakai untuk membatalkan dengan tepat.
+function _kprApplyFundDrop(g, e){
+  const cur=Math.max(0,Math.round(Number(g.current)||0));
+  const take=Math.min(cur, Math.max(0,Math.round(e.nominal||0)));
+  e.cur=take;
+  if(!(take>0)) return;
+  g.current=cur-take;
+  if(!Array.isArray(g.fundLog)) g.fundLog=[];
+  g.fundLog.push({amt:take, ts:e.ts||Date.now(), after:g.current, pct:0, out:true, src:'kpr', kid:e.id});
+}
+// persen & saldo pada baris riwayat dihitung setelah target ikut turun
+function _kprFixFundLog(g, e){
+  const le=(g.fundLog||[]).find(l=>l.src==='kpr' && l.kid===e.id);
+  if(le){ le.after=g.current; le.pct=g.target>0?Math.min(100,Math.round(g.current/g.target*100)):0; }
 }
 // Target tujuan berkurang sebesar nominal angsuran (tidak turun di bawah dana yang sudah terkumpul).
 // e.tgt = jumlah yang benar-benar dikurangkan, dipakai untuk membatalkan dengan tepat.
@@ -5660,10 +5678,22 @@ function _kprMigrateTargets(){
   });
   return ch;
 }
+// Angsuran yang tercatat sebelum fitur ini belum mengurangi dana & belum ada di Riwayat Dana: terapkan sekali
+function _kprMigrateFunds(){
+  let ch=false;
+  (goals||[]).forEach(g=>{
+    const k=g.kpr; if(g.type!=='kpr'||!k||!Array.isArray(k.riwayat)) return;
+    k.riwayat.slice().sort((a,b)=>a.n-b.n).forEach(e=>{
+      if(e.cur===undefined){ _kprApplyFundDrop(g,e); _kprFixFundLog(g,e); ch=true; }
+    });
+  });
+  return ch;
+}
 // Jalankan angsuran otomatis yang sudah jatuh tempo (termasuk yang terlewat selama app tidak dibuka)
 function kprAutoRun(){
   if(!user || !Array.isArray(goals)) return;
   let changed=_kprMigrateTargets();
+  if(_kprMigrateFunds()) changed=true;
   goals.forEach(g=>{
     const k=g.kpr; if(g.type!=='kpr' || !k || !k.autoAngsuran || !k.akad) return;
     const sched=kprSchedule(k); if(!sched.length) return;
@@ -5678,10 +5708,10 @@ function kprAutoRun(){
     if(c){
       changed=true;
       if(appSettings.notifGoal){
-        const tot=k.riwayat.slice(-c).reduce((a,e)=>a+e.nominal+e.admin,0), drop=k.riwayat.slice(-c).reduce((a,e)=>a+(e.tgt||0),0);
+        const tot=k.riwayat.slice(-c).reduce((a,e)=>a+e.nominal+e.admin,0), drop=k.riwayat.slice(-c).reduce((a,e)=>a+(e.tgt||0),0), fdrop=k.riwayat.slice(-c).reduce((a,e)=>a+(e.cur||0),0);
         addNotif('goal', _kt('Angsuran KPR Tercatat','Mortgage Installment Recorded'),
-          _kt(`${c>1?c+' angsuran':'Angsuran ke-'+last.n} "${g.name}" dicatat otomatis (${kRp(tot)}). Target tujuan berkurang ${kRp(drop)}.`,
-              `${c>1?c+' installments':'Installment #'+last.n} for "${g.name}" recorded automatically (${kRp(tot)}). Goal target reduced by ${kRp(drop)}.`));
+          _kt(`${c>1?c+' angsuran':'Angsuran ke-'+last.n} "${g.name}" dicatat otomatis (${kRp(tot)}). Dana tujuan berkurang ${kRp(fdrop)}${fdrop<tot?' (dana tidak cukup untuk seluruh angsuran)':''}, target berkurang ${kRp(drop)}.`,
+              `${c>1?c+' installments':'Installment #'+last.n} for "${g.name}" recorded automatically (${kRp(tot)}). Goal funds reduced by ${kRp(fdrop)}${fdrop<tot?' (funds did not cover the full installment)':''}, target reduced by ${kRp(drop)}.`));
       }
     }
     // biaya admin bank (tanggal potongan sendiri)
@@ -5767,7 +5797,7 @@ function kprRenderAngsuran(){
       <button type="button" class="${isAuto?'on':''}" onclick="kprSetAuto(true)">${_kt('Otomatis','Automatic')} · ON</button>
       <button type="button" class="${!isAuto?'on':''}" onclick="kprSetAuto(false)">${_kt('Manual','Manual')} · OFF</button>
     </div>
-    <div class="kp-hint">${isAuto?_kt('Angsuran dan biaya admin bank dicatat otomatis pada tanggalnya masing-masing. Target di card tujuan ikut berkurang sebesar nominal angsuran (biaya admin tidak mengurangi target).','Installments and bank admin fees are recorded automatically on their own dates. The goal-card target decreases by the installment amount (admin fees do not reduce it).')
+    <div class="kp-hint">${isAuto?_kt('Angsuran dan biaya admin bank dicatat otomatis pada tanggalnya masing-masing. Dana di card tujuan berkurang sebesar nominal angsuran dan tercatat di Riwayat Dana; target ikut berkurang (biaya admin tidak mengurangi dana maupun target).','Installments and bank admin fees are recorded automatically on their own dates. Goal funds decrease by the installment amount and appear in Funds History; the target decreases too (admin fees reduce neither).')
                               :_kt('Kamu mencatat sendiri angsuran dan biaya admin lewat tombol di bawah.','You record installments and admin fees yourself with the buttons below.')}</div>
    </div>
    ${nextCard}
@@ -5811,10 +5841,10 @@ function kprPayNow(){
   const g=_kprGoal(); if(!g||!g.kpr) return;
   const k=g.kpr, sched=kprSchedule(k), T=kprTotals(k,sched); if(T.done) return;
   const n=T.nextN, nom=kprInstNominal(k,sched,n);
-  if(!confirm(_kt(`Catat angsuran ke-${n} sebesar ${kRp(nom)}?\n\nIni hanya pencatat di dalam KPR; saldo kartu dan Riwayat transaksi tidak berubah.`,
-                 `Record installment #${n} of ${kRp(nom)}?\n\nThis only updates the KPR tracker; card balances and Transaction History do not change.`))) return;
+  if(!confirm(_kt(`Catat angsuran ke-${n} sebesar ${kRp(nom)}?\n\nDana tujuan akan berkurang dan tercatat di Riwayat Dana; saldo kartu dan Riwayat transaksi tidak berubah.`,
+                 `Record installment #${n} of ${kRp(nom)}?\n\nGoal funds will decrease and be logged in Funds History; card balances and Transaction History do not change.`))) return;
   const e=kprRecordInstallment(g,n,'manual'); if(!e) return;
-  if(appSettings.notifGoal) addNotif('goal',_kt('Angsuran KPR Tercatat','Mortgage Installment Recorded'),_kt(`Angsuran ke-${e.n} "${g.name}" dicatat. Target tujuan berkurang ${kRp(e.tgt||0)}.`,`Installment #${e.n} for "${g.name}" recorded. Goal target reduced by ${kRp(e.tgt||0)}.`));
+  if(appSettings.notifGoal) addNotif('goal',_kt('Angsuran KPR Tercatat','Mortgage Installment Recorded'),_kt(`Angsuran ke-${e.n} "${g.name}" dicatat. Dana tujuan berkurang ${kRp(e.cur||0)}, target berkurang ${kRp(e.tgt||0)}.`,`Installment #${e.n} for "${g.name}" recorded. Goal funds reduced by ${kRp(e.cur||0)}, target reduced by ${kRp(e.tgt||0)}.`));
   fbAutoSave(); renderGoals(); updateSavingsTotal(); kprRenderAngsuran();
   toast('✅ '+_kt(`Angsuran ke-${e.n} tercatat`,`Installment #${e.n} recorded`));
 }
@@ -5844,6 +5874,10 @@ function kprUndoLast(){
   if(!confirm(_kt(`Batalkan pencatatan angsuran ke-${last.n} (${kRp(last.nominal)})?`,`Undo the record of installment #${last.n} (${kRp(last.nominal)})?`))) return;
   g.kpr.riwayat=rw.filter(e=>e!==last && e.id!==last.id);
   g.target=Math.round(Number(g.target)||0)+Math.round(last.tgt||0);      // target kembali naik
+  if((last.cur||0)>0){                                                   // dana kembali + baris Riwayat Dana dihapus
+    g.current=Math.round(Number(g.current)||0)+Math.round(last.cur);
+    g.fundLog=(g.fundLog||[]).filter(l=>!(l.src==='kpr' && l.kid===last.id));
+  }
   fbAutoSave(); renderGoals(); updateSavingsTotal(); kprRenderAngsuran();
   toast('↩️ '+_kt('Pencatatan dibatalkan','Record undone'));
 }
@@ -6598,7 +6632,8 @@ function openGoalHistory(id){
     else if(l.pct!=null) sub=(idl?'Jadi ':'Now ')+l.pct+'%';
     const tag=l.legacy?` <span style="font-size:9px;color:var(--t3);border:1px solid var(--border);border-radius:5px;padding:1px 4px;">${idl?'data lama':'old data'}</span>`:'';
     const outTag = l.out ? ` <span style="font-size:9px;color:var(--red);border:1px solid var(--red);border-radius:5px;padding:1px 4px;">${idl?'dikurangi':'withdrawn'}</span>` : '';
-    html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${dateTxt}${tag}${outTag}</div><div class="h-t">${sub}</div></div><div class="h-a ${l.out?'neg':'pos'}">${l.out?'-':'+'}${fmt(l.amt)}</div></div>`;
+    const kprTag = l.src==='kpr' ? ` <span style="font-size:9px;color:var(--t3);border:1px solid var(--border);border-radius:5px;padding:1px 4px;">${idl?'angsuran KPR':'KPR installment'}</span>` : '';
+    html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${dateTxt}${tag}${outTag}${kprTag}</div><div class="h-t">${sub}</div></div><div class="h-a ${l.out?'neg':'pos'}">${l.out?'-':'+'}${fmt(l.amt)}</div></div>`;
   });
   if(base>0){
     html+=`<div class="h-item"><div style="flex:1;"><div class="h-nm">${idl?'Saldo awal':'Initial balance'}</div><div class="h-t">${idl?'Sebelum pencatatan riwayat':'Before history tracking'}</div></div><div class="h-a" style="color:var(--t2);">${fmt(base)}</div></div>`;

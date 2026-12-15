@@ -3383,6 +3383,16 @@ select.kp-in{appearance:auto;}
       <div id="gmIconPreview" class="goal-ico" style="width:34px;height:34px;border-radius:10px;"></div>
     </div>
     <div class="iwrap" style="margin-bottom:16px;"><span class="iico"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg></span><input class="finput" id="goalName" placeholder="e.g. Emergency Fund" oninput="updateGoalIconPreview()"></div>
+    <div id="gm-mahar" style="display:none;background:#FFF8E6;border:1.5px solid #F5D98B;border-radius:14px;padding:12px 12px 6px;margin-bottom:16px;">
+      <div style="font-size:11px;font-weight:800;color:#92600A;margin-bottom:10px;" id="gm-mahar-ttl">&#10024; Tujuan Mahar</div>
+      <div class="albl" id="gm-mahar-jl">JENIS MAHAR</div>
+      <div id="gm-mahar-chips" style="margin-bottom:6px;"></div>
+      <div id="gm-mahar-gramwrap">
+        <div class="albl" id="gm-mahar-gl">JUMLAH EMAS (GRAM)</div>
+        <div style="display:flex;align-items:center;background:#fff;border-radius:12px;padding:10px 14px;margin-bottom:8px;"><input id="goalMaharGram" type="text" inputmode="decimal" placeholder="10" oninput="_gmMaharCalc()" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-family:var(--f);font-size:20px;font-weight:800;color:var(--navy);"><span style="font-weight:700;color:var(--t3);">gram</span></div>
+        <div id="gm-mahar-hint" style="font-size:11px;color:var(--t3);line-height:1.5;margin-bottom:8px;"></div>
+      </div>
+    </div>
     <div class="albl" id="gm-sublbl">DESCRIPTION (OPTIONAL)</div>
     <div class="iwrap" style="margin-bottom:16px;"><span class="iico"><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/></svg></span><input class="finput" id="goalDesc" placeholder="e.g. 6 months runway"></div>
     <div class="albl" id="gm-targetlbl">TARGET AMOUNT</div>
@@ -3456,6 +3466,11 @@ select.kp-in{appearance:auto;}
       <div id="egmIconPreview" class="goal-ico" style="width:34px;height:34px;border-radius:10px;"></div>
     </div>
     <div class="iwrap" style="margin-bottom:14px;"><span class="iico"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg></span><input class="finput" id="egName" oninput="updateEditGoalIconPreview()"></div>
+    <div id="eg-mahar" style="display:none;">
+      <div class="albl">JUMLAH EMAS (GRAM)</div>
+      <div style="display:flex;align-items:center;background:var(--surface2);border-radius:14px;padding:12px 16px;margin-bottom:6px;"><input id="egMaharGram" type="text" inputmode="decimal" oninput="_egMaharHint()" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-family:var(--f);font-size:22px;font-weight:800;color:var(--navy);"><span style="font-weight:700;color:var(--t3);">gram</span></div>
+      <div id="eg-mahar-hint" style="font-size:11px;color:var(--t3);line-height:1.5;margin-bottom:14px;"></div>
+    </div>
     <div class="albl">TARGET AMOUNT</div>
     <div class="awrap" style="margin-bottom:14px;"><span class="acurr" id="egCurr">$</span><input class="ainput hv" type="text" inputmode="decimal" id="egTarget" style="font-size:30px;" oninput="formatCurrencyInput(this)"></div>
     <div class="albl" id="egm-deadlbl">TARGET WAKTU (OPSIONAL)</div>
@@ -3655,9 +3670,14 @@ select.kp-in{appearance:auto;}
       </div>
       <div style="text-align:right;font-size:11px;color:var(--t3);margin-top:4px;" id="qa-pct-info">0%</div>
     </div>
+    <div id="qa-gram-wrap" style="display:none;">
+      <div class="albl" id="qa-gram-lbl">JUMLAH EMAS (GRAM)</div>
+      <div style="display:flex;align-items:center;background:var(--surface2);border-radius:14px;padding:12px 16px;margin-bottom:6px;"><input id="qaGram" type="text" inputmode="decimal" placeholder="0" oninput="onQAGramInput(this)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-family:var(--f);font-size:22px;font-weight:800;color:var(--navy);"><span style="font-weight:700;color:var(--t3);">gram</span></div>
+      <div id="qa-gram-hint" style="font-size:11px;color:var(--t3);line-height:1.5;margin-bottom:14px;"></div>
+    </div>
     <div class="albl" id="qa-amt-lbl">JUMLAH YANG DITAMBAHKAN</div>
     <div class="awrap" style="margin-bottom:20px;">
-      <input class="ainput hv" type="text" inputmode="decimal" id="qaAmount" placeholder="0" style="font-size:30px;padding-left:16px;" oninput="formatCurrencyInput(this);updateQAPreview()">
+      <input class="ainput hv" type="text" inputmode="decimal" id="qaAmount" placeholder="0" style="font-size:30px;padding-left:16px;" oninput="formatCurrencyInput(this);onQAAmountInput();updateQAPreview()">
     </div>
     <!-- Preview after add -->
     <div id="qa-preview" style="display:none;background:rgba(26,86,196,.06);border-radius:12px;padding:10px 14px;margin-bottom:16px;border:1.5px solid var(--blue2);">
@@ -5890,12 +5910,13 @@ function kprCardProgressHTML(g){
 function _gmIsKpr(){ const e=document.getElementById('goalType'); return !!e && e.value==='kpr'; }
 function _gmResetType(){
   const e=document.getElementById('goalType'); if(!e) return;
-  e.innerHTML=`<option value="biasa">${_kt('Tabungan biasa','Regular savings')}</option><option value="kpr">${_kt('KPR / Rumah','Mortgage / Home')}</option>`;
-  e.value='biasa';
+  e.innerHTML=`<option value="biasa">${_kt('Tabungan biasa','Regular savings')}</option><option value="kpr">${_kt('KPR / Rumah','Mortgage / Home')}</option><option value="mahar">${_kt('Mahar','Mahar (dowry)')}</option>`;
+  e.value='biasa'; _gmMaharReset();
   const l=document.getElementById('gm-typelbl'); if(l) l.textContent=_kt('JENIS TUJUAN','GOAL TYPE');
   const h=document.getElementById('gm-kprhint'); if(h){ h.style.display='none'; h.textContent=_kt('Setelah dibuat, kamu langsung masuk ke simulasi KPR: hitung angsuran, dana awal, dan catat data penawaran bank.','After creating, you go straight to the mortgage simulator: estimate installments, upfront funds, and log the bank’s offer.'); }
 }
 function _gmTypeChange(){
+  _gmMaharOnTypeChange();
   const kpr=_gmIsKpr();
   const h=document.getElementById('gm-kprhint'); if(h) h.style.display=kpr?'block':'none';
   if(kpr){
@@ -5907,7 +5928,277 @@ function _gmTypeChange(){
 
 // ═══ MODUL KPR selesai ═══
 
+// ══════════════════════════════════════════════════════════════
+// TUJUAN MAHAR — jenis mahar + (untuk emas) target dalam gram yang mengikuti
+// harga emas live (window._goldData). Setiap tambah/kurang dana mencatat
+// gram & harga per gram saat itu → rata-rata harga per gram.
+// g.type='mahar', g.mahar={jenis,gram,lastPrice,base:{amt,gp,gram}}
+// fundLog entry: {amt, gram, gp, out?}
+// ══════════════════════════════════════════════════════════════
+const MAHAR_JENIS = [
+  {id:'logam',       idl:'Logam mulia',             en:'Gold bar',      gold:true},
+  {id:'perhiasan',   idl:'Perhiasan emas',          en:'Gold jewelry',  gold:true},
+  {id:'alat_sholat', idl:'Seperangkat alat sholat', en:'Prayer set',    gold:false},
+  {id:'tunai',       idl:'Uang tunai',              en:'Cash',          gold:false},
+  {id:'lainnya',     idl:'Lainnya',                 en:'Other',         gold:false}
+];
+function _maharJenis(id){ return MAHAR_JENIS.find(j=>j.id===id) || MAHAR_JENIS[0]; }
+function _maharLabel(j){ return lang==='id' ? j.idl : j.en; }
+function _isMahar(g){ return !!g && g.type==='mahar' && !!g.mahar; }
+function _maharIsGold(g){ return _isMahar(g) && _maharJenis(g.mahar.jenis).gold; }
+function _goldPriceNow(){ const gd = window._goldData; return (gd && gd.priceIDR_per_gram > 0) ? Math.round(gd.priceIDR_per_gram) : 0; }
+function _maharPrice(g){ return _goldPriceNow() || (g && g.mahar && g.mahar.lastPrice) || 0; }
+function _parseGram(v){
+  v = String(v||'').trim(); if(!v) return 0;
+  if(v.includes(',')) v = v.replace(/\./g,'').replace(',','.');
+  const n = parseFloat(v); return (isNaN(n) || n < 0) ? 0 : n;
+}
+function _fmtGram(x, maxd){
+  return (Math.round((x||0)*1000)/1000).toLocaleString(lang==='id'?'id-ID':'en-US', {maximumFractionDigits: maxd==null?2:maxd});
+}
+// target emas (Rp) = gram × harga emas hari ini
+function _maharSyncTarget(g){
+  if(!_maharIsGold(g)) return;
+  const p = _goldPriceNow(); if(p > 0) g.mahar.lastPrice = p;
+  const price = p || g.mahar.lastPrice || 0;
+  if(price > 0 && g.mahar.gram > 0) g.target = Math.round(g.mahar.gram * price);
+}
+// Tujuan mahar lama (sebelum ada pencatatan gram): saldo awal & catatan tanpa harga diberi harga emas saat ini
+function _maharBackfill(g){
+  if(!_maharIsGold(g)) return;
+  const price = _maharPrice(g); if(!(price > 0)) return;
+  const m = g.mahar; if(!Array.isArray(g.fundLog)) g.fundLog = [];
+  if(!m.base){
+    let sumLog = 0; g.fundLog.forEach(l => { sumLog += l.out ? -(l.amt||0) : (l.amt||0); });
+    const base = Math.max(0, (g.current||0) - sumLog);
+    m.base = {amt: base, gp: price, gram: base/price};
+  }
+  g.fundLog.forEach(l => { if(!(l.gp > 0)){ l.gp = price; l.gram = (l.amt||0)/price; } });
+}
+function _maharStats(g){
+  _maharBackfill(g);
+  const price = _maharPrice(g);
+  let amt = 0, gram = 0;
+  const b = g.mahar && g.mahar.base; if(b){ amt += b.amt||0; gram += b.gram||0; }
+  (g.fundLog||[]).forEach(l => { const sg = l.out ? -1 : 1; amt += sg*(l.amt||0); gram += sg*(l.gram||0); });
+  amt = Math.max(0, amt); gram = Math.max(0, gram);
+  const tg = (g.mahar && g.mahar.gram) || 0, nilai = gram*price;
+  return {price, amt, gram, avg: gram>0 ? amt/gram : 0, nilai, diff: nilai-amt, pct: amt>0 ? (nilai-amt)/amt*100 : 0,
+          targetGram: tg, kurangGram: Math.max(0, tg-gram), kurangRp: Math.max(0, tg-gram)*price, needRp: tg*price};
+}
+function maharCardHTML(g){
+  if(!_isMahar(g)) return '';
+  const idl = lang==='id', j = _maharJenis(g.mahar.jenis);
+  let rows;
+  if(_maharIsGold(g)){
+    const st = _maharStats(g);
+    rows = `<div class="kp-grow"><span>${idl?'Target emas':'Gold target'}</span><b>${_fmtGram(st.targetGram)} gram</b></div>
+      <div class="kp-grow"><span>${idl?'Harga emas / gram':'Gold price / gram'}</span><b>${st.price>0?fmt(st.price)+' <span style="color:var(--green);font-size:10px;">&#9679; Live</span>':'-'}</b></div>
+      <div class="kp-grow"><span>${idl?'Dana setara':'Equivalent'}</span><b>${_fmtGram(st.gram)} gram</b></div>`;
+  } else {
+    rows = `<div class="kp-grow"><span>${idl?'Target':'Target'}</span><b>${fmt(g.target)}</b></div>
+      <div class="kp-grow"><span>${idl?'Kurang':'Remaining'}</span><b>${fmt(Math.max(0,g.target-g.current))}</b></div>`;
+  }
+  return `<div class="kp-gcard"><div class="kp-gtop"><span class="kp-chip" style="background:#FFF3D6;color:#92600A;">MAHAR &middot; ${escapeHtml(_maharLabel(j))}</span></div>${rows}
+    <button type="button" class="kp-open">${idl?'Buka detail mahar':'Open mahar details'}</button></div>`;
+}
+let _maharGid = null;
+function openMaharOverlay(gid){
+  const g = goals.find(x=>x.id===gid); if(!_isMahar(g)) return;
+  _maharGid = gid; renderMaharOverlay();
+  document.getElementById('maharOvr').classList.add('on');
+  document.getElementById('maharOvr').scrollTop = 0;
+}
+function closeMaharOverlay(){ document.getElementById('maharOvr').classList.remove('on'); _maharGid = null; }
+function _maharRefreshOvr(){ const o = document.getElementById('maharOvr'); if(o && o.classList.contains('on') && _maharGid!=null) renderMaharOverlay(); }
+function renderMaharOverlay(){
+  const g = goals.find(x=>x.id===_maharGid); if(!_isMahar(g)){ closeMaharOverlay(); return; }
+  _maharSyncTarget(g);
+  const idl = lang==='id', j = _maharJenis(g.mahar.jenis), gold = _maharIsGold(g);
+  const st = gold ? _maharStats(g) : null;
+  document.getElementById('maharTitle').textContent = g.name;
+  const row = (a,b) => `<div class="kp-row"><span>${a}</span><span>${b}</span></div>`;
+  let html = '';
+  if(gold){
+    html += `<div class="kp-card"><div class="kp-lbl">${idl?'Rincian mahar':'Mahar details'}</div>
+      ${row(idl?'Jenis mahar':'Type', escapeHtml(_maharLabel(j)))}
+      ${row(idl?'Target':'Target', `<b>${_fmtGram(st.targetGram)} gram</b>`)}
+      ${row(`${idl?'Harga emas / gram':'Gold price / gram'} <small style="color:var(--green);">&#9679; Live</small>`, `<b>${st.price>0?fmt(st.price):'-'}</b>`)}
+      ${row(idl?'Kebutuhan dana hari ini':'Needed today', `<b>${fmt(st.needRp)}</b>`)}
+      ${row(idl?'Dana terkumpul':'Saved', `<b>${fmt(g.current)}</b>`)}
+      ${row(idl?'Setara emas':'Equivalent gold', `<b>${_fmtGram(st.gram)} gram</b>`)}
+      ${row(idl?'Kurang':'Remaining', `<b>${_fmtGram(st.kurangGram)} gram &asymp; ${fmt(st.kurangRp)}</b>`)}
+    </div>
+    <div class="kp-card"><div class="kp-lbl">${idl?'Rata-rata harga per gram':'Average price per gram'}</div>
+      ${row(idl?'Rata-rata harga beli':'Average buy price', `<b>${st.gram>0?fmt(st.avg)+'/g':'-'}</b>`)}
+      ${row(idl?'Harga emas hari ini':'Gold price today', `<b>${st.price>0?fmt(st.price)+'/g':'-'}</b>`)}
+      ${row(idl?'Nilai emas terkumpul sekarang':'Current value of gold', `<b>${fmt(st.nilai)}</b>`)}
+      ${row(idl?'Selisih sejak menabung':'Change since saving', `<b style="color:${st.diff>=0?'var(--green)':'var(--red)'};">${st.diff>=0?'+':'-'}${fmt(Math.abs(st.diff))} (${st.diff>=0?'+':'-'}${Math.abs(st.pct).toFixed(1).replace('.',',')}%)</b>`)}
+    </div>`;
+  } else {
+    html += `<div class="kp-card"><div class="kp-lbl">${idl?'Rincian mahar':'Mahar details'}</div>
+      ${row(idl?'Jenis mahar':'Type', escapeHtml(_maharLabel(j)))}
+      ${row('Target', `<b>${fmt(g.target)}</b>`)}
+      ${row(idl?'Dana terkumpul':'Saved', `<b>${fmt(g.current)}</b>`)}
+      ${row(idl?'Kurang':'Remaining', `<b>${fmt(Math.max(0,g.target-g.current))}</b>`)}
+    </div>`;
+  }
+  // riwayat dana
+  const dt = ts => new Date(ts).toLocaleDateString(idl?'id-ID':'en-US', {day:'2-digit', month:'short', year:'numeric'});
+  const logs = (g.fundLog||[]).slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+  let hist = logs.map(l=>{
+    const sgn = l.out ? '-' : '+', col = l.out ? 'var(--red)' : 'var(--navy)';
+    const sub = (gold && l.gp>0) ? `<br><small style="color:var(--t3);">${idl?'harga emas':'gold price'} ${fmt(l.gp)}/g</small>` : '';
+    const right = gold ? `<b style="color:${col};">${sgn}${_fmtGram(l.gram||0)} g</b>` : `<b style="color:${col};">${sgn}${fmt(l.amt)}</b>`;
+    return row(`${dt(l.ts)} &middot; ${sgn}${fmt(l.amt)}${l.out?` <span style="font-size:9px;color:var(--red);border:1px solid var(--red);border-radius:5px;padding:1px 4px;">${idl?'dikurangi':'withdrawn'}</span>`:''}${sub}`, right);
+  }).join('');
+  if(gold && g.mahar.base && g.mahar.base.amt > 0){
+    hist += row(`${idl?'Saldo awal':'Opening balance'} &middot; ${fmt(g.mahar.base.amt)}<br><small style="color:var(--t3);">${idl?'harga emas':'gold price'} ${fmt(g.mahar.base.gp)}/g</small>`, `<b>${_fmtGram(g.mahar.base.gram)} g</b>`);
+  }
+  html += `<div class="kp-card"><div class="kp-lbl">${idl?'Riwayat dana':'Funds history'}</div>${hist || `<div style="font-size:12.5px;color:var(--t3);padding:6px 0;">${idl?'Belum ada riwayat dana.':'No funds history yet.'}</div>`}</div>`;
+  html += `<div style="display:flex;gap:10px;margin:4px 0 12px;"><button class="btn btn-p" style="flex:1;" onclick="quickAdd(${g.id})">${idl?'Tambah Dana':'Add Funds'}</button><button class="btn" style="flex:1;background:rgba(239,68,68,.1);color:var(--red);border:1.5px solid rgba(239,68,68,.35);" onclick="quickAdd(${g.id},'sub')">${idl?'Kurangi Dana':'Withdraw Funds'}</button></div>`;
+  if(gold) html += `<div style="font-size:11px;color:var(--t3);line-height:1.5;padding:2px 6px 0;">${idl?'Harga emas mengikuti harga pasar (spot) dan dapat berbeda dengan harga toko emas atau logam mulia retail.':'Gold price follows the spot market and may differ from retail shop prices.'}</div>`;
+  document.getElementById('maharBody').innerHTML = html;
+}
+
+// ── Form Tujuan Baru ──
+let _gmMaharJenis = 'logam', _gmMaharAutoOff = false;
+function _gmIsMahar(){ const e = document.getElementById('goalType'); return !!e && e.value==='mahar'; }
+function _gmMaharReset(){
+  _gmMaharJenis = 'logam'; _gmMaharAutoOff = false;
+  const gi = document.getElementById('goalMaharGram'); if(gi) gi.value = '';
+  const box = document.getElementById('gm-mahar'); if(box) box.style.display = 'none';
+  const t = document.getElementById('goalTarget'); if(t) t.readOnly = false;
+}
+function _gmAutoMahar(){
+  const sel = document.getElementById('goalType'), n = document.getElementById('goalName');
+  if(!sel || !n || sel.value!=='biasa' || _gmMaharAutoOff) return;
+  if(/mahar/i.test(n.value)){ sel.value = 'mahar'; _gmTypeChange(); }
+}
+function _gmMaharOnTypeChange(){
+  const on = _gmIsMahar(), box = document.getElementById('gm-mahar');
+  const sel = document.getElementById('goalType'), n = document.getElementById('goalName');
+  if(sel && sel.value==='biasa' && n && /mahar/i.test(n.value)) _gmMaharAutoOff = true;   // user sengaja kembali ke Tabungan biasa
+  if(box) box.style.display = on ? 'block' : 'none';
+  if(on){
+    if(n && !n.value.trim()) n.value = 'Mahar';
+    const t = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+    t('gm-mahar-ttl', _kt('✨ Tujuan Mahar','✨ Mahar goal')); t('gm-mahar-jl', _kt('JENIS MAHAR','MAHAR TYPE')); t('gm-mahar-gl', _kt('JUMLAH EMAS (GRAM)','GOLD AMOUNT (GRAM)'));
+    _gmMaharRenderChips(); _gmMaharApplyJenis(); updateGoalIconPreview();
+  } else { const tg = document.getElementById('goalTarget'); if(tg) tg.readOnly = false; }
+}
+function _gmMaharRenderChips(){
+  const w = document.getElementById('gm-mahar-chips'); if(!w) return;
+  w.innerHTML = MAHAR_JENIS.map(j=>{ const on = j.id===_gmMaharJenis;
+    return `<span onclick="_gmPickJenis('${j.id}')" style="display:inline-block;margin:0 6px 6px 0;padding:7px 12px;border-radius:18px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid ${on?'var(--blue2)':'transparent'};background:${on?'var(--blue2)':'#fff'};color:${on?'#fff':'var(--navy)'};">${escapeHtml(_maharLabel(j))}</span>`; }).join('');
+}
+function _gmPickJenis(id){ _gmMaharJenis = id; _gmMaharRenderChips(); _gmMaharApplyJenis(); }
+function _gmMaharApplyJenis(){
+  const gold = _maharJenis(_gmMaharJenis).gold;
+  const gw = document.getElementById('gm-mahar-gramwrap'); if(gw) gw.style.display = gold ? 'block' : 'none';
+  const tg = document.getElementById('goalTarget'); if(tg){ tg.readOnly = gold; if(!gold && tg.dataset.auto==='1'){ tg.value=''; tg.dataset.auto='0'; } }
+  if(gold) _gmMaharCalc();
+}
+function _fmtTargetInput(rp){ return isModeRp() ? Math.round(rp).toLocaleString('id-ID') : (rp/exRate).toFixed(2); }
+function _gmMaharCalc(){
+  if(!_maharJenis(_gmMaharJenis).gold) return;
+  const gram = _parseGram((document.getElementById('goalMaharGram')||{}).value), price = _goldPriceNow();
+  const tg = document.getElementById('goalTarget'), hint = document.getElementById('gm-mahar-hint'), idl = lang==='id';
+  if(tg){ tg.value = (gram>0 && price>0) ? _fmtTargetInput(gram*price) : ''; tg.dataset.auto = '1'; }
+  if(hint) hint.innerHTML = price>0
+    ? (gram>0 ? `${idl?'Setara':'Equivalent to'} <b style="color:var(--navy);">${fmt(gram*price)}</b> &middot; ` : '') + `${idl?'harga emas hari ini':'gold price today'} ${fmt(price)}/g (Live). ${idl?'Target Rupiah ikut berubah mengikuti harga emas.':'The Rupiah target follows the gold price.'}`
+    : (idl?'Harga emas belum termuat. Tunggu sebentar lalu coba lagi.':'Gold price not loaded yet. Please wait a moment and try again.');
+}
+function _gmMaharValidate(){
+  if(!_maharJenis(_gmMaharJenis).gold) return true;
+  const gram = _parseGram((document.getElementById('goalMaharGram')||{}).value);
+  if(!(gram > 0)){ toast(_kt('⚠️ Isi jumlah emas (gram)','⚠️ Enter the gold amount (grams)')); return false; }
+  if(!(_goldPriceNow() > 0)){ toast(_kt('⚠️ Harga emas belum termuat, coba lagi sebentar','⚠️ Gold price not loaded yet, try again shortly')); return false; }
+  return true;
+}
+function _gmApplyMahar(g, rpC){
+  const gold = _maharJenis(_gmMaharJenis).gold;
+  g.type = 'mahar'; g.mahar = {jenis: _gmMaharJenis};
+  if(gold){
+    const price = _goldPriceNow(), gram = _parseGram(document.getElementById('goalMaharGram').value);
+    g.mahar.gram = gram; g.mahar.lastPrice = price;
+    g.target = Math.round(gram*price);
+    g.current = Math.min(rpC||0, g.target);
+    g.mahar.base = {amt: g.current, gp: price, gram: price>0 ? g.current/price : 0};
+  }
+  if(!g.desc || g.desc==='SAVINGS GOAL') g.desc = 'MAHAR · ' + _maharLabel(_maharJenis(_gmMaharJenis)).toUpperCase();
+}
+
+// ── Form Edit Tujuan ──
+function _egMaharOpen(g){
+  const box = document.getElementById('eg-mahar'), t = document.getElementById('egTarget'); if(!box) return;
+  if(_maharIsGold(g)){ box.style.display = 'block'; document.getElementById('egMaharGram').value = String(g.mahar.gram||'').replace('.',','); if(t) t.readOnly = true; _egMaharHint(); }
+  else { box.style.display = 'none'; if(t) t.readOnly = false; }
+}
+function _egMaharHint(){
+  const g = goals.find(x=>x.id===editingGoalId); if(!_maharIsGold(g)) return;
+  const gram = _parseGram(document.getElementById('egMaharGram').value), price = _maharPrice(g), idl = lang==='id';
+  const t = document.getElementById('egTarget'); if(t && gram>0 && price>0) t.value = _fmtTargetInput(gram*price);
+  const h = document.getElementById('eg-mahar-hint');
+  if(h) h.innerHTML = price>0 ? `${idl?'Harga emas hari ini':'Gold price today'} ${fmt(price)}/g. ${idl?'Target mengikuti harga emas.':'Target follows the gold price.'}` : '';
+}
+function _egMaharApply(g){
+  const gram = _parseGram(document.getElementById('egMaharGram').value);
+  if(gram > 0) g.mahar.gram = gram;
+  _maharSyncTarget(g);
+}
+
+// ── Modal Tambah / Kurangi Dana: kolom gram ──
+let _qaGramManual = false;
+function _qaMaharInit(g){
+  const w = document.getElementById('qa-gram-wrap'); if(!w) return;
+  _qaGramManual = false;
+  const gi = document.getElementById('qaGram'); if(gi) gi.value = '';
+  if(!_maharIsGold(g)){ w.style.display = 'none'; return; }
+  w.style.display = 'block';
+  const l = document.getElementById('qa-gram-lbl'); if(l) l.textContent = _kt('JUMLAH EMAS (GRAM)','GOLD AMOUNT (GRAM)');
+  _qaGramHint();
+}
+function _qaGramHint(){
+  const g = goals.find(x=>x.id===_qaGoalId), h = document.getElementById('qa-gram-hint'); if(!h || !_maharIsGold(g)) return;
+  const price = _maharPrice(g), idl = lang==='id';
+  const raw = _parseCurrencyInputValue('qaAmount'), rp = isModeRp() ? raw : Math.round(raw*exRate);
+  const gr = _parseGram((document.getElementById('qaGram')||{}).value);
+  let t = price>0 ? `${idl?'Harga emas hari ini':'Gold price today'} ${fmt(price)}/g` : (idl?'Harga emas belum termuat':'Gold price not loaded');
+  if(_qaGramManual && gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
+  h.innerHTML = t;
+}
+function onQAGramInput(el){
+  const g = goals.find(x=>x.id===_qaGoalId); if(!_maharIsGold(g)) return;
+  const gr = _parseGram(el.value), price = _maharPrice(g);
+  _qaGramManual = gr > 0;
+  if(gr > 0 && price > 0){
+    const rp = Math.round(gr*price), a = document.getElementById('qaAmount');
+    if(a) a.value = isModeRp() ? rp.toLocaleString('id-ID') : (rp/exRate).toFixed(2);
+  }
+  updateQAPreview(); _qaGramHint();
+}
+function onQAAmountInput(){
+  const g = goals.find(x=>x.id===_qaGoalId); if(!_maharIsGold(g)) return;
+  if(!_qaGramManual){
+    const raw = _parseCurrencyInputValue('qaAmount'), rp = isModeRp() ? raw : Math.round(raw*exRate), price = _maharPrice(g);
+    const gi = document.getElementById('qaGram');
+    if(gi) gi.value = (rp>0 && price>0) ? _fmtGram(rp/price, 3) : '';
+  }
+  _qaGramHint();
+}
+// gram & harga per gram untuk catatan dana (hanya mahar emas)
+function _qaMaharExtra(g, rp, added){
+  if(!_maharIsGold(g)) return undefined;
+  const amt = (added!=null) ? added : rp, price = _maharPrice(g);
+  const grIn = _qaGramManual ? _parseGram((document.getElementById('qaGram')||{}).value) : 0;
+  let gram = grIn > 0 ? grIn * (rp>0 ? amt/rp : 1) : (price>0 ? amt/price : 0);
+  if(!(gram > 0)) return undefined;
+  return {gram, gp: amt/gram};
+}
+
 function renderGoals(){
+  try{ goals.forEach(_maharSyncTarget); _maharRefreshOvr(); }catch(e){}
   const c=document.getElementById('goalsContainer');if(!c)return;
   // Ingat menu titik-3 yang sedang terbuka supaya tidak menutup sendiri saat
   // kartu dirender ulang (sinkron realtime, dana masuk otomatis, dsb).
@@ -5950,6 +6241,7 @@ function renderGoals(){
           <div class="ctx-menu" style="display:none;">
             <div class="ctx-item" data-action="edit">${lblEdit}</div>
             ${g.type==='kpr'?`<div class="ctx-item" data-action="kpr">${_kt('Detail KPR','Mortgage details')}</div>`:''}
+            ${g.type==='mahar'?`<div class="ctx-item" data-action="mahar">${_kt('Detail Mahar','Mahar details')}</div>`:''}
             ${linked?'':`<div class="ctx-item" data-action="addfund">${lblAdd}</div><div class="ctx-item" data-action="subfund">${lang==='id'?'Kurangi Dana':'Withdraw Funds'}</div>`}
             <div class="ctx-item danger" data-action="delete">${lblDelete}</div>
           </div>
@@ -5962,7 +6254,7 @@ function renderGoals(){
         <span class="goal-tgt">${lblOf} ${fmt(g.target)}</span>
       </div>
       <div class="prog-w" style="margin-bottom:9px;"><div class="prog-f" style="width:${pct}%;${isTeal?'background:linear-gradient(90deg,#0B7A63,#0FA884);':''}"></div></div>
-      ${goalStripHTML(g, pct)}${goalMonthlyHTML(g, pct)}${g.type==='kpr'?kprCardHTML(g):''}
+      ${goalStripHTML(g, pct)}${goalMonthlyHTML(g, pct)}${g.type==='kpr'?kprCardHTML(g):''}${g.type==='mahar'?maharCardHTML(g):''}
       ${linkInfoHTML}${linked?'':`<button class="goal-btn ${isTeal?'tl':''}">
         <svg viewBox="0 0 24 24" stroke="${isTeal?'white':'var(--navy)'}"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
         ${btnLabel}
@@ -5995,6 +6287,7 @@ function renderGoals(){
       if(action === 'addfund') quickAdd(gid);
       if(action === 'subfund') quickAdd(gid,'sub');
       if(action === 'kpr')     openKprOverlay(gid,'data');
+      if(action === 'mahar')   openMaharOverlay(gid);
       if(action === 'delete')  _deleteGoalById(gid);
       return;
     }
@@ -6016,7 +6309,8 @@ function renderGoals(){
     // Tombol "Buka detail KPR" di kartu tujuan KPR
     if(e.target.closest('.kp-open')){
       e.stopPropagation();
-      openKprOverlay(gid,'data');
+      const _gg = goals.find(x=>x.id===gid);
+      if(_gg && _gg.type==='mahar') openMaharOverlay(gid); else openKprOverlay(gid,'data');
       return;
     }
 
@@ -6050,12 +6344,14 @@ function _todayISO(){
   const d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function _logGoalFund(g, added, src, out){
+function _logGoalFund(g, added, src, out, extra){
   if(!(added>0)) return;
   if(!Array.isArray(g.fundLog)) g.fundLog=[];
   const e={amt:added, ts:Date.now(), after:g.current, pct:g.target>0?Math.min(100,Math.round(g.current/g.target*100)):0};
   if(out) e.out=true;      // pengurangan dana (amt tetap positif)
   if(src) e.src=src;
+  if(extra && extra.gram>0){ e.gram = extra.gram; e.gp = extra.gp; }
+  else if(_maharIsGold(g)){ const p=_maharPrice(g); if(p>0){ e.gp = p; e.gram = added/p; } }   // mahar emas tanpa input gram → pakai harga emas saat ini
   g.fundLog.push(e);
 }
 // ══════════════════════════════════════════════════════════════
@@ -6632,6 +6928,7 @@ function quickAdd(id, mode){
   const eAmt = document.getElementById('qaAmount');
   if(eAmt) eAmt.value = '';
   setQAMode(mode==='sub' ? 'sub' : 'add');
+  _maharSyncTarget(g); _qaMaharInit(g);
   document.getElementById('quickAddModal').classList.add('on');
   setTimeout(()=>{ if(eAmt) eAmt.focus(); }, 300);
 }
@@ -6686,7 +6983,7 @@ function confirmQuickAdd(){
     if(!(_before>0)){ toast(lang==='id' ? '⚠️ Belum ada dana di tujuan ini' : '⚠️ No funds in this goal yet'); return; }
     if(rp > _before){ toast(lang==='id' ? `⚠️ Melebihi dana terkumpul (${fmt(_before)})` : `⚠️ Exceeds saved amount (${fmt(_before)})`); return; }
     g.current = _before - rp;
-    _logGoalFund(g, rp, null, true);
+    _logGoalFund(g, rp, null, true, _qaMaharExtra(g, rp));
     const pctS = g.target>0 ? Math.round((g.current / g.target) * 100) : 0;
     if(appSettings.notifGoal) addNotif('goal', lang==='id' ? 'Dana Dikurangi' : 'Funds Withdrawn', `-${fmt(rp)} ← "${g.name}" · ${pctS}%`);
     toast(`✅ -${fmt(rp)} ← ${g.name}`);
@@ -6696,7 +6993,7 @@ function confirmQuickAdd(){
     return;
   }
   g.current = Math.min(g.target, g.current + rp);
-  _logGoalFund(g, g.current - _before);
+  _logGoalFund(g, g.current - _before, null, false, _qaMaharExtra(g, rp, g.current - _before));
   const pct = Math.round((g.current / g.target) * 100);
   const notifTitle = lang==='id' ? 'Dana Ditambahkan' : 'Funds Added';
   const notifMsg   = `${fmt(rp)} → "${g.name}" · ${pct}%`;
@@ -6709,6 +7006,7 @@ function confirmQuickAdd(){
 }
 function openNewGoalModal(){document.getElementById('goalName').value='';document.getElementById('goalDesc').value='';document.getElementById('goalTarget').value='';document.getElementById('goalCurrent').value='';{const dl=document.getElementById('goalDeadline');if(dl){dl.value='';dl.min=_todayISO();}const dll=document.getElementById('gm-deadlbl');if(dll)dll.textContent=lang==='id'?'TARGET WAKTU (OPSIONAL)':'TARGET DATE (OPTIONAL)';}goalColor='#1A56C4';updateGCP();updateGoalIconPreview();_fillGoalWalletSelect('goalWallet',null,null);{const l=document.getElementById('gm-walletlbl'),h=document.getElementById('gm-wallethint');if(l)l.textContent=lang==='id'?'HUBUNGKAN KE KARTU (OPSIONAL)':'CONNECT TO CARD (OPTIONAL)';if(h)h.textContent=lang==='id'?'Dana masuk ke kartu ini akan otomatis menambah tujuan. Satu kartu hanya untuk satu tujuan.':'Funds received by this card are added to the goal automatically. One card per goal.';}_gmResetType();document.getElementById('goalModal').classList.add('on');}
 function updateGoalIconPreview(){
+  try{ _gmAutoMahar(); }catch(e){}
   const name=document.getElementById('goalName').value;
   const el=document.getElementById('gmIconPreview');
   if(!el)return;
@@ -6721,12 +7019,14 @@ function updateGCP(){document.querySelectorAll('.goal-color-opt').forEach(o=>{co
 function saveGoal(){
   const name=document.getElementById('goalName').value.trim();
   if(!name){toast('⚠️ Goal name required');return;}
+  if(_gmIsMahar() && !_gmMaharValidate()) return;
   const tgt=_parseCurrencyInputValue('goalTarget');
   const cur=_parseCurrencyInputValue('goalCurrent');
   const rpT=isModeRp()?tgt:Math.round(tgt*exRate);
   const rpC=isModeRp()?cur:Math.round(cur*exRate);
   goals.push({id:goalIdCtr++,name,desc:document.getElementById('goalDesc').value.trim()||'SAVINGS GOAL',current:Math.min(rpC,rpT||100),target:rpT||100,color:goalColor,deadline:document.getElementById('goalDeadline').value||null,fundLog:[],linkedWalletId:_readGoalWalletSelect('goalWallet',null),...(_gmIsKpr()?{type:'kpr',kpr:_kprDefault()}:{})});
   const _ng=goals[goals.length-1];
+  if(_gmIsMahar()) _gmApplyMahar(_ng, rpC);
   const _syncedNew=_syncGoalToWalletBalance(_ng);
   closeGoalModal();renderGoals();updateSavingsTotal();
   if(appSettings.notifGoal) addNotif('goal','New Goal Created!',`"${name}" has been added to your savings`);
@@ -6734,7 +7034,7 @@ function saveGoal(){
   fbAutoSave();
   if(_ng.type==='kpr') setTimeout(()=>openKprOverlay(_ng.id,'sim'),250);
 }
-function openEditGoal(id){closeAllMenus();const g=goals.find(x=>x.id===id);if(!g)return;editingGoalId=id;editingGoalColor=g.color||'#1A56C4';document.getElementById('editGoalId').value=id;document.getElementById('egName').value=g.name;document.getElementById('egTarget').value=isModeRp()?Math.round(g.target).toLocaleString('id-ID'):(g.target/exRate).toFixed(2);document.getElementById('egAdd').value='';_fillGoalWalletSelect('egWallet',(_goalLinkedWallet(g)?g.linkedWalletId:null),id);{const l=document.getElementById('egm-walletlbl');if(l)l.textContent=lang==='id'?'HUBUNGKAN KE KARTU (OPSIONAL)':'CONNECT TO CARD (OPTIONAL)';}_onEditGoalWalletChange();{const dl=document.getElementById('egDeadline');if(dl)dl.value=g.deadline||'';const dll=document.getElementById('egm-deadlbl');if(dll)dll.textContent=lang==='id'?'TARGET WAKTU (OPSIONAL)':'TARGET DATE (OPTIONAL)';}document.getElementById('egCurr').textContent=isModeRp()?'Rp':'$';document.getElementById('egCurr2').textContent=isModeRp()?'Rp':'$';updateEditGoalIconPreview();document.getElementById('editGoalModal').classList.add('on');}
+function openEditGoal(id){closeAllMenus();const g=goals.find(x=>x.id===id);if(!g)return;editingGoalId=id;editingGoalColor=g.color||'#1A56C4';document.getElementById('editGoalId').value=id;document.getElementById('egName').value=g.name;document.getElementById('egTarget').value=isModeRp()?Math.round(g.target).toLocaleString('id-ID'):(g.target/exRate).toFixed(2);document.getElementById('egAdd').value='';_fillGoalWalletSelect('egWallet',(_goalLinkedWallet(g)?g.linkedWalletId:null),id);{const l=document.getElementById('egm-walletlbl');if(l)l.textContent=lang==='id'?'HUBUNGKAN KE KARTU (OPSIONAL)':'CONNECT TO CARD (OPTIONAL)';}_onEditGoalWalletChange();{const dl=document.getElementById('egDeadline');if(dl)dl.value=g.deadline||'';const dll=document.getElementById('egm-deadlbl');if(dll)dll.textContent=lang==='id'?'TARGET WAKTU (OPSIONAL)':'TARGET DATE (OPTIONAL)';}document.getElementById('egCurr').textContent=isModeRp()?'Rp':'$';document.getElementById('egCurr2').textContent=isModeRp()?'Rp':'$';updateEditGoalIconPreview();_egMaharOpen(g);document.getElementById('editGoalModal').classList.add('on');}
 function updateEditGoalIconPreview(){
   const name=document.getElementById('egName').value;
   const el=document.getElementById('egmIconPreview');
@@ -6743,7 +7043,7 @@ function updateEditGoalIconPreview(){
   el.innerHTML=goalIconSvg(name,editingGoalColor);
 }
 function closeEditGoalModal(){document.getElementById('editGoalModal').classList.remove('on');editingGoalId=null;}
-function updateGoal(){const id=parseInt(document.getElementById('editGoalId').value);const g=goals.find(x=>x.id===id);if(!g)return;g.name=document.getElementById('egName').value.trim()||g.name;const rawT=_parseCurrencyInputValue('egTarget');const newTarget=isModeRp()?rawT:Math.round(rawT*exRate);let targetKept=false;if(newTarget>0){g.target=newTarget;}else{targetKept=true;}const dlEl=document.getElementById('egDeadline');if(dlEl)g.deadline=dlEl.value||null;{const wid=_readGoalWalletSelect('egWallet',g.id);if(wid===undefined)delete g.linkedWalletId;else g.linkedWalletId=wid;}const rawA=_parseCurrencyInputValue('egAdd');if(rawA>0&&!_goalLinkedWallet(g)){const rp=isModeRp()?rawA:Math.round(rawA*exRate);const before=g.current;g.current=Math.min(g.target,g.current+rp);_logGoalFund(g,g.current-before);}const _syncedEdit=_syncGoalToWalletBalance(g);closeEditGoalModal();renderGoals();updateSavingsTotal();if(appSettings.notifGoal)addNotif('goal','Goal Updated',`"${g.name}" updated successfully`);if(_syncedEdit>0)toast(`🔗 "${g.name}" ${lang==='id'?'disamakan dengan kartu':'synced with card'}: +${fmt(_syncedEdit)}`);else toast(targetKept?(lang==='id'?'✅ Disimpan — target 0 diabaikan, target lama dipertahankan':'✅ Saved — target of 0 ignored, kept previous target'):'✅ Goal updated!');fbAutoSave();}
+function updateGoal(){const id=parseInt(document.getElementById('editGoalId').value);const g=goals.find(x=>x.id===id);if(!g)return;g.name=document.getElementById('egName').value.trim()||g.name;let targetKept=false;if(_maharIsGold(g)){_egMaharApply(g);}else{const rawT=_parseCurrencyInputValue('egTarget');const newTarget=isModeRp()?rawT:Math.round(rawT*exRate);if(newTarget>0){g.target=newTarget;}else{targetKept=true;}}const dlEl=document.getElementById('egDeadline');if(dlEl)g.deadline=dlEl.value||null;{const wid=_readGoalWalletSelect('egWallet',g.id);if(wid===undefined)delete g.linkedWalletId;else g.linkedWalletId=wid;}const rawA=_parseCurrencyInputValue('egAdd');if(rawA>0&&!_goalLinkedWallet(g)){const rp=isModeRp()?rawA:Math.round(rawA*exRate);const before=g.current;g.current=Math.min(g.target,g.current+rp);_logGoalFund(g,g.current-before);}const _syncedEdit=_syncGoalToWalletBalance(g);closeEditGoalModal();renderGoals();updateSavingsTotal();if(appSettings.notifGoal)addNotif('goal','Goal Updated',`"${g.name}" updated successfully`);if(_syncedEdit>0)toast(`🔗 "${g.name}" ${lang==='id'?'disamakan dengan kartu':'synced with card'}: +${fmt(_syncedEdit)}`);else toast(targetKept?(lang==='id'?'✅ Disimpan — target 0 diabaikan, target lama dipertahankan':'✅ Saved — target of 0 ignored, kept previous target'):'✅ Goal updated!');fbAutoSave();}
 function deleteGoal(){const id=parseInt(document.getElementById('editGoalId').value);const g=goals.find(x=>x.id===id);if(!g)return;if(!confirm(lang==='id'?`Hapus tujuan "${g.name}"?`:`Delete goal "${g.name}"?`))return;_kprOnGoalDeleted(id);goals=goals.filter(x=>x.id!==id);closeEditGoalModal();renderGoals();updateSavingsTotal();if(appSettings.notifGoal)addNotif('goal','Goal Deleted',`"${g.name}" has been removed from your savings`);toast(`🗑️ "${g.name}" ${lang==='id'?'dihapus':'deleted'}`);fbAutoSave();}
 function updateSavingsTotal(){
   // ── Goals total — realtime ──
@@ -12590,6 +12890,15 @@ goTo('splash');
     <div class="ovr-ttl" id="kprTitle">KPR</div>
   </div>
   <div id="kprBody" style="padding:0 16px 28px;"></div>
+</div>
+
+<!-- DETAIL MAHAR -->
+<div class="ovr" id="maharOvr">
+  <div class="ovr-hdr">
+    <button class="ovr-back" onclick="closeMaharOverlay()"><svg viewBox="0 0 24 24"><polyline points="15,18 9,12 15,6"/></svg></button>
+    <div class="ovr-ttl" id="maharTitle">Mahar</div>
+  </div>
+  <div id="maharBody" style="padding:0 16px 28px;"></div>
 </div>
 
 

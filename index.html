@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>MyMoneyy</title>
+<title>MyMoney</title>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="apple-touch-icon" sizes="180x180" href="MyMoney_iphone.PNG">
 <link rel="icon" type="image/png" sizes="192x192" href="MyMoney_android.PNG">
@@ -5965,8 +5965,15 @@ function _fmtGram(x, maxd){
 function _maharSyncTarget(g){
   if(!_maharIsGold(g)) return;
   const p = _goldPriceNow(); if(p > 0) g.mahar.lastPrice = p;
-  const price = p || g.mahar.lastPrice || 0;
-  if(price > 0 && g.mahar.gram > 0) g.target = Math.round(g.mahar.gram * price);
+  // dasar harga: rata-rata harga beli user; jika belum ada pembelian → harga emas aplikasi
+  const st = _maharStats(g);
+  const basis = st.avg > 0 ? st.avg : (p || g.mahar.lastPrice || 0);
+  if(basis > 0 && g.mahar.gram > 0) g.target = Math.round(g.mahar.gram * basis);
+}
+// progres mahar emas dihitung dari gram (bukan Rupiah)
+function _maharPct(g){
+  const st = _maharStats(g), tg = (g.mahar && g.mahar.gram) || 0;
+  return tg > 0 ? Math.min(100, Math.round(st.gram / tg * 100)) : 0;
 }
 // Tujuan mahar lama (sebelum ada pencatatan gram): saldo awal & catatan tanpa harga diberi harga emas saat ini
 function _maharBackfill(g){
@@ -6023,46 +6030,72 @@ function renderMaharOverlay(){
   const st = gold ? _maharStats(g) : null;
   document.getElementById('maharTitle').textContent = g.name;
   const row = (a,b) => `<div class="kp-row"><span>${a}</span><span>${b}</span></div>`;
+  const card = (title, inner) => `<div class="kp-card"><div class="kp-lbl">${title}</div>${inner}</div>`;
+  const dt = ts => new Date(ts).toLocaleDateString(idl?'id-ID':'en-US', {day:'2-digit', month:'short', year:'numeric'});
+  const logs = (g.fundLog||[]).slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
   let html = '';
   if(gold){
-    html += `<div class="kp-card"><div class="kp-lbl">${idl?'Rincian mahar':'Mahar details'}</div>
+    const base = g.mahar.base || {amt:0, gram:0, gp:0};
+    const ins = logs.filter(l=>!l.out), outs = logs.filter(l=>l.out);
+    const sum = (arr,k) => arr.reduce((t,l)=>t+(l[k]||0),0);
+    const pct = _maharPct(g);
+    // 1. Ringkasan (progres dari gram)
+    html += card(idl?'Ringkasan':'Summary', `
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin:2px 0 8px;"><span style="font-family:var(--f);font-size:26px;font-weight:800;color:var(--navy);">${_fmtGram(st.gram)} <span style="font-size:14px;color:var(--t3);font-weight:700;">${idl?'dari':'of'} ${_fmtGram(st.targetGram)} gram</span></span><b style="color:var(--blue2);font-size:15px;">${pct}%</b></div>
+      <div style="height:9px;border-radius:6px;background:var(--surface2);overflow:hidden;margin-bottom:10px;"><div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#1A56C4,#0D9488);"></div></div>
       ${row(idl?'Jenis mahar':'Type', escapeHtml(_maharLabel(j)))}
-      ${row(idl?'Target':'Target', `<b>${_fmtGram(st.targetGram)} gram</b>`)}
-      ${row(`${idl?'Harga emas / gram':'Gold price / gram'} <small style="color:var(--green);">&#9679; Live</small>`, `<b>${st.price>0?fmt(st.price):'-'}</b>`)}
-      ${row(idl?'Kebutuhan dana hari ini':'Needed today', `<b>${fmt(st.needRp)}</b>`)}
-      ${row(idl?'Dana terkumpul':'Saved', `<b>${fmt(g.current)}</b>`)}
-      ${row(idl?'Setara emas':'Equivalent gold', `<b>${_fmtGram(st.gram)} gram</b>`)}
-      ${row(idl?'Kurang':'Remaining', `<b>${_fmtGram(st.kurangGram)} gram &asymp; ${fmt(st.kurangRp)}</b>`)}
-    </div>
-    <div class="kp-card"><div class="kp-lbl">${idl?'Rata-rata harga per gram':'Average price per gram'}</div>
-      ${row(idl?'Rata-rata harga beli':'Average buy price', `<b>${st.gram>0?fmt(st.avg)+'/g':'-'}</b>`)}
-      ${row(idl?'Harga emas hari ini':'Gold price today', `<b>${st.price>0?fmt(st.price)+'/g':'-'}</b>`)}
-      ${row(idl?'Nilai emas terkumpul sekarang':'Current value of gold', `<b>${fmt(st.nilai)}</b>`)}
-      ${row(idl?'Selisih sejak menabung':'Change since saving', `<b style="color:${st.diff>=0?'var(--green)':'var(--red)'};">${st.diff>=0?'+':'-'}${fmt(Math.abs(st.diff))} (${st.diff>=0?'+':'-'}${Math.abs(st.pct).toFixed(1).replace('.',',')}%)</b>`)}
-    </div>`;
+      ${row('Target', `<b>${_fmtGram(st.targetGram)} gram</b>`)}
+      ${row(idl?'Terkumpul':'Collected', `<b>${_fmtGram(st.gram)} gram</b>`)}
+      ${row(idl?'Kurang':'Remaining', `<b>${_fmtGram(st.kurangGram)} gram</b>`)}`);
+    // 2. Nominal awal dari user
+    html += card(idl?'Nominal awal dari Anda':'Your opening amount', `
+      ${row(idl?'Saldo awal':'Opening balance', `<b>${_fmtGram(base.gram||0)} gram</b>`)}
+      ${row(idl?'Nominal awal':'Opening amount', `<b>${fmt(base.amt||0)}</b>`)}
+      ${row(idl?'Harga beli awal':'Opening buy price', `<b>${base.gram>0 ? fmt(base.amt/base.gram)+'/g' : '-'}</b>`)}`);
+    // 3. Dana ditambahkan / dikurangi setelahnya
+    let after = `
+      ${row(idl?'Penambahan':'Additions', `<b>${ins.length} ${idl?'kali':'times'}</b>`)}
+      ${row(idl?'Emas ditambah':'Gold added', `<b>${_fmtGram(sum(ins,'gram'))} gram</b>`)}
+      ${row(idl?'Nominal ditambah':'Amount added', `<b>${fmt(sum(ins,'amt'))}</b>`)}`;
+    if(outs.length) after += `
+      ${row(idl?'Pengurangan':'Withdrawals', `<b style="color:var(--red);">${outs.length} ${idl?'kali':'times'}</b>`)}
+      ${row(idl?'Emas dikurangi':'Gold withdrawn', `<b style="color:var(--red);">-${_fmtGram(sum(outs,'gram'))} gram</b>`)}
+      ${row(idl?'Nominal dikurangi':'Amount withdrawn', `<b style="color:var(--red);">-${fmt(sum(outs,'amt'))}</b>`)}`;
+    html += card(idl?'Dana ditambahkan setelahnya':'Funds after opening', after);
+    // 4. Total & rata-rata harga per gram
+    const dpg = st.price - st.avg, dpct = st.avg>0 ? dpg/st.avg*100 : 0;
+    html += card(idl?'Total & rata-rata harga per gram':'Total & average price per gram', `
+      ${row(idl?'Total dana':'Total funds', `<b>${fmt(st.amt)}</b>`)}
+      ${row(idl?'Total emas':'Total gold', `<b>${_fmtGram(st.gram)} gram</b>`)}
+      ${row(idl?'Rata-rata harga beli Anda':'Your average buy price', `<b>${st.gram>0 ? fmt(st.avg)+'/g' : '-'}</b>`)}
+      ${row(`${idl?'Harga emas aplikasi hari ini':'App gold price today'} <small style="color:var(--green);">&#9679; Live</small>`, `<b>${st.price>0 ? fmt(st.price)+'/g' : '-'}</b>`)}
+      ${(st.gram>0 && st.price>0) ? row(idl?'Selisih ke harga aplikasi':'Difference to app price', `<b style="color:var(--t2);">${dpg>=0?'+':'−'}${fmt(Math.abs(dpg))}/g (${dpg>=0?'+':'−'}${Math.abs(dpct).toFixed(1).replace('.',',')}%)</b>`) : ''}`);
+    // 5. Estimasi sisa
+    html += card(`${idl?'Estimasi dana untuk sisa':'Estimated funds for remaining'} ${_fmtGram(st.kurangGram)} gram`, `
+      ${row(idl?'Pakai rata-rata harga beli Anda':'Using your average buy price', `<b>${st.avg>0 ? fmt(st.kurangGram*st.avg) : '-'}</b>`)}
+      ${row(idl?'Pakai harga emas aplikasi':'Using app gold price', `<b>${st.price>0 ? fmt(st.kurangGram*st.price) : '-'}</b>`)}
+      <div style="font-size:11px;color:var(--t3);line-height:1.5;padding:6px 0 0;">${idl?'Harga di toko atau aplikasi lain bisa berbeda. Pilih estimasi yang sesuai tempat Anda membeli.':'Prices in shops or other apps may differ. Choose the estimate that matches where you buy.'}</div>`);
   } else {
-    html += `<div class="kp-card"><div class="kp-lbl">${idl?'Rincian mahar':'Mahar details'}</div>
+    html += card(idl?'Rincian mahar':'Mahar details', `
       ${row(idl?'Jenis mahar':'Type', escapeHtml(_maharLabel(j)))}
       ${row('Target', `<b>${fmt(g.target)}</b>`)}
       ${row(idl?'Dana terkumpul':'Saved', `<b>${fmt(g.current)}</b>`)}
-      ${row(idl?'Kurang':'Remaining', `<b>${fmt(Math.max(0,g.target-g.current))}</b>`)}
-    </div>`;
+      ${row(idl?'Kurang':'Remaining', `<b>${fmt(Math.max(0,g.target-g.current))}</b>`)}`);
   }
-  // riwayat dana
-  const dt = ts => new Date(ts).toLocaleDateString(idl?'id-ID':'en-US', {day:'2-digit', month:'short', year:'numeric'});
-  const logs = (g.fundLog||[]).slice().sort((a,b)=>(b.ts||0)-(a.ts||0));
+  // 6. Riwayat dana (harga = harga beli yang Anda tulis)
   let hist = logs.map(l=>{
     const sgn = l.out ? '-' : '+', col = l.out ? 'var(--red)' : 'var(--navy)';
-    const sub = (gold && l.gp>0) ? `<br><small style="color:var(--t3);">${idl?'harga emas':'gold price'} ${fmt(l.gp)}/g</small>` : '';
+    const sub = (gold && l.gram>0) ? `<br><small style="color:var(--t3);">${idl?'harga beli':'buy price'} ${fmt(l.amt/l.gram)}/g</small>` : '';
     const right = gold ? `<b style="color:${col};">${sgn}${_fmtGram(l.gram||0)} g</b>` : `<b style="color:${col};">${sgn}${fmt(l.amt)}</b>`;
     return row(`${dt(l.ts)} &middot; ${sgn}${fmt(l.amt)}${l.out?` <span style="font-size:9px;color:var(--red);border:1px solid var(--red);border-radius:5px;padding:1px 4px;">${idl?'dikurangi':'withdrawn'}</span>`:''}${sub}`, right);
   }).join('');
   if(gold && g.mahar.base && g.mahar.base.amt > 0){
-    hist += row(`${idl?'Saldo awal':'Opening balance'} &middot; ${fmt(g.mahar.base.amt)}<br><small style="color:var(--t3);">${idl?'harga emas':'gold price'} ${fmt(g.mahar.base.gp)}/g</small>`, `<b>${_fmtGram(g.mahar.base.gram)} g</b>`);
+    const bs = g.mahar.base;
+    hist += row(`${idl?'Nominal awal':'Opening amount'} &middot; ${fmt(bs.amt)}${bs.gram>0?`<br><small style="color:var(--t3);">${idl?'harga beli':'buy price'} ${fmt(bs.amt/bs.gram)}/g</small>`:''}`, `<b>${_fmtGram(bs.gram)} g</b>`);
   }
-  html += `<div class="kp-card"><div class="kp-lbl">${idl?'Riwayat dana':'Funds history'}</div>${hist || `<div style="font-size:12.5px;color:var(--t3);padding:6px 0;">${idl?'Belum ada riwayat dana.':'No funds history yet.'}</div>`}</div>`;
+  html += card(idl?'Riwayat dana':'Funds history', hist || `<div style="font-size:12.5px;color:var(--t3);padding:6px 0;">${idl?'Belum ada riwayat dana.':'No funds history yet.'}</div>`);
   html += `<div style="display:flex;gap:10px;margin:4px 0 12px;"><button class="btn btn-p" style="flex:1;" onclick="quickAdd(${g.id})">${idl?'Tambah Dana':'Add Funds'}</button><button class="btn" style="flex:1;background:rgba(239,68,68,.1);color:var(--red);border:1.5px solid rgba(239,68,68,.35);" onclick="quickAdd(${g.id},'sub')">${idl?'Kurangi Dana':'Withdraw Funds'}</button></div>`;
-  if(gold) html += `<div style="font-size:11px;color:var(--t3);line-height:1.5;padding:2px 6px 0;">${idl?'Harga emas mengikuti harga pasar (spot) dan dapat berbeda dengan harga toko emas atau logam mulia retail.':'Gold price follows the spot market and may differ from retail shop prices.'}</div>`;
+  if(gold) html += `<div style="font-size:11px;color:var(--t3);line-height:1.5;padding:2px 6px 0;">${idl?'Semua angka mengikuti nominal dan gram yang Anda tulis. Harga emas aplikasi (pasar/spot) hanya sebagai pembanding dan bisa berbeda dengan harga toko.':'All figures follow the amounts and grams you entered. The app gold price (spot) is only a reference and may differ from shop prices.'}</div>`;
   document.getElementById('maharBody').innerHTML = html;
 }
 
@@ -6238,7 +6271,7 @@ function renderGoals(){
   }
   _ensureGoalFundLogs();
   goals.forEach(g=>{
-    const pct    = Math.min(100, Math.round((g.current / g.target) * 100));
+    const pct    = _maharIsGold(g) ? _maharPct(g) : Math.min(100, Math.round((g.current / g.target) * 100));
     const isTeal = g.color === '#0B7A63';
     const lblEdit   = lang==='id' ? 'Edit Tujuan' : 'Edit Goal';
     const lblAdd    = lang==='id' ? 'Tambah Dana' : 'Add Funds';

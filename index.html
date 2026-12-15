@@ -6120,25 +6120,16 @@ function _gmCurGramHint(){
   const h = document.getElementById('gm-cur-gram-hint'); if(!h) return;
   const price = _goldPriceNow(), idl = lang==='id', rp = _gmCurRp();
   const gr = _parseGram((document.getElementById('goalCurGram')||{}).value);
-  let t = price>0 ? `${idl?'Harga emas hari ini':'Gold price today'} ${fmt(price)}/g` : (idl?'Harga emas belum termuat':'Gold price not loaded');
-  if(_gmCurGramManual && gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
+  let t = idl ? 'Isi gram dan nominal sesuai pembelian Anda (tidak saling terhubung).' : 'Enter grams and amount as you bought them (not linked).';
+  if(price>0) t += ` ${idl?'Harga emas aplikasi hari ini':'App gold price today'} ${fmt(price)}/g.`;
+  if(gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
   h.innerHTML = t;
 }
 function onGoalCurAmountInput(){
   if(!_gmIsMahar() || !_maharJenis(_gmMaharJenis).gold) return;
-  if(!_gmCurGramManual){
-    const rp = _gmCurRp(), price = _goldPriceNow(), gi = document.getElementById('goalCurGram');
-    if(gi) gi.value = (rp>0 && price>0) ? _fmtGram(rp/price, 3) : '';
-  }
-  _gmCurGramHint();
+  _gmCurGramHint();      // gram & nominal diisi terpisah (tidak saling mengisi)
 }
 function onGoalCurGramInput(el){
-  const gr = _parseGram(el.value), price = _goldPriceNow();
-  _gmCurGramManual = gr > 0;
-  if(gr > 0 && price > 0){
-    const rp = Math.round(gr*price), a = document.getElementById('goalCurrent');
-    if(a) a.value = isModeRp() ? rp.toLocaleString('id-ID') : (rp/exRate).toFixed(2);
-  }
   _gmCurGramHint();
 }
 
@@ -6156,6 +6147,8 @@ function _gmMaharValidate(){
   const gram = _parseGram((document.getElementById('goalMaharGram')||{}).value);
   if(!(gram > 0)){ toast(_kt('⚠️ Isi jumlah emas (gram)','⚠️ Enter the gold amount (grams)')); return false; }
   if(!(_goldPriceNow() > 0)){ toast(_kt('⚠️ Harga emas belum termuat, coba lagi sebentar','⚠️ Gold price not loaded yet, try again shortly')); return false; }
+  const curGr = _parseGram((document.getElementById('goalCurGram')||{}).value);
+  if(curGr > 0 && !(_gmCurRp() > 0)){ toast(_kt('⚠️ Isi juga nominal uang untuk gram yang sudah ditabung','⚠️ Also enter the amount of money for the saved grams')); return false; }
   return true;
 }
 function _gmApplyMahar(g, rpC){
@@ -6167,7 +6160,7 @@ function _gmApplyMahar(g, rpC){
     g.target = Math.round(gram*price);
     g.current = Math.min(rpC||0, g.target);
     // gram yang diisi user (mis. emas yang sudah dibeli) → harga beli sebenarnya = Rp / gram
-    const grIn = _gmCurGramManual ? _parseGram((document.getElementById('goalCurGram')||{}).value) : 0;
+    const grIn = _parseGram((document.getElementById('goalCurGram')||{}).value);
     const gramBase = grIn > 0 ? grIn * ((rpC||0)>0 ? g.current/rpC : 1) : (price>0 ? g.current/price : 0);
     g.mahar.base = {amt: g.current, gp: gramBase>0 ? g.current/gramBase : price, gram: gramBase};
   }
@@ -6209,34 +6202,21 @@ function _qaGramHint(){
   const price = _maharPrice(g), idl = lang==='id';
   const raw = _parseCurrencyInputValue('qaAmount'), rp = isModeRp() ? raw : Math.round(raw*exRate);
   const gr = _parseGram((document.getElementById('qaGram')||{}).value);
-  let t = price>0 ? `${idl?'Harga emas hari ini':'Gold price today'} ${fmt(price)}/g` : (idl?'Harga emas belum termuat':'Gold price not loaded');
-  if(_qaGramManual && gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
+  let t = idl ? 'Isi gram dan nominal sesuai transaksi Anda (tidak saling terhubung).' : 'Enter grams and amount as in your transaction (not linked).';
+  if(price>0) t += ` ${idl?'Harga emas aplikasi hari ini':'App gold price today'} ${fmt(price)}/g.`;
+  if(gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
   h.innerHTML = t;
 }
-function onQAGramInput(el){
-  const g = goals.find(x=>x.id===_qaGoalId); if(!_maharIsGold(g)) return;
-  const gr = _parseGram(el.value), price = _maharPrice(g);
-  _qaGramManual = gr > 0;
-  if(gr > 0 && price > 0){
-    const rp = Math.round(gr*price), a = document.getElementById('qaAmount');
-    if(a) a.value = isModeRp() ? rp.toLocaleString('id-ID') : (rp/exRate).toFixed(2);
-  }
-  updateQAPreview(); _qaGramHint();
-}
+function onQAGramInput(el){ _qaGramHint(); }          // gram & nominal diisi terpisah (tidak saling mengisi)
 function onQAAmountInput(){
   const g = goals.find(x=>x.id===_qaGoalId); if(!_maharIsGold(g)) return;
-  if(!_qaGramManual){
-    const raw = _parseCurrencyInputValue('qaAmount'), rp = isModeRp() ? raw : Math.round(raw*exRate), price = _maharPrice(g);
-    const gi = document.getElementById('qaGram');
-    if(gi) gi.value = (rp>0 && price>0) ? _fmtGram(rp/price, 3) : '';
-  }
   _qaGramHint();
 }
 // gram & harga per gram untuk catatan dana (hanya mahar emas)
 function _qaMaharExtra(g, rp, added){
   if(!_maharIsGold(g)) return undefined;
   const amt = (added!=null) ? added : rp, price = _maharPrice(g);
-  const grIn = _qaGramManual ? _parseGram((document.getElementById('qaGram')||{}).value) : 0;
+  const grIn = _parseGram((document.getElementById('qaGram')||{}).value);
   let gram = grIn > 0 ? grIn * (rp>0 ? amt/rp : 1) : (price>0 ? amt/price : 0);
   if(!(gram > 0)) return undefined;
   return {gram, gp: amt/gram};

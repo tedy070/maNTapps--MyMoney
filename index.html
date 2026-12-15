@@ -3398,7 +3398,12 @@ select.kp-in{appearance:auto;}
     <div class="albl" id="gm-targetlbl">TARGET AMOUNT</div>
     <div class="awrap" style="margin-bottom:16px;"><span class="acurr" id="goalCurr">$</span><input class="ainput hv" type="text" inputmode="decimal" id="goalTarget" placeholder="10.000" style="font-size:32px;" oninput="formatCurrencyInput(this)"></div>
     <div class="albl" id="gm-currlbl">CURRENT SAVED</div>
-    <div class="awrap" style="margin-bottom:20px;"><span class="acurr" id="goalCurr2">$</span><input class="ainput hv" type="text" inputmode="decimal" id="goalCurrent" placeholder="0" style="font-size:32px;" oninput="formatCurrencyInput(this)"></div>
+    <div class="awrap" style="margin-bottom:20px;"><span class="acurr" id="goalCurr2">$</span><input class="ainput hv" type="text" inputmode="decimal" id="goalCurrent" placeholder="0" style="font-size:32px;" oninput="formatCurrencyInput(this);onGoalCurAmountInput()"></div>
+    <div id="gm-cur-gram" style="display:none;margin:-8px 0 20px;">
+      <div class="albl" id="gm-cur-gram-lbl">SUDAH DITABUNG (GRAM)</div>
+      <div style="display:flex;align-items:center;background:var(--surface2);border-radius:14px;padding:12px 16px;margin-bottom:6px;"><input id="goalCurGram" type="text" inputmode="decimal" placeholder="0" oninput="onGoalCurGramInput(this)" style="flex:1;min-width:0;border:none;outline:none;background:transparent;font-family:var(--f);font-size:22px;font-weight:800;color:var(--navy);"><span style="font-weight:700;color:var(--t3);">gram</span></div>
+      <div id="gm-cur-gram-hint" style="font-size:11px;color:var(--t3);line-height:1.5;"></div>
+    </div>
     <div class="albl" id="gm-deadlbl">TARGET WAKTU (OPSIONAL)</div>
     <div style="display:flex;align-items:center;gap:8px;background:var(--surface2);border-radius:14px;padding:12px 16px;margin-bottom:20px;">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--blue2)" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -6069,6 +6074,7 @@ function _gmMaharReset(){
   const gi = document.getElementById('goalMaharGram'); if(gi) gi.value = '';
   const box = document.getElementById('gm-mahar'); if(box) box.style.display = 'none';
   const t = document.getElementById('goalTarget'); if(t) t.readOnly = false;
+  _gmCurGramShow(false);
 }
 function _gmAutoMahar(){
   const sel = document.getElementById('goalType'), n = document.getElementById('goalName');
@@ -6085,7 +6091,7 @@ function _gmMaharOnTypeChange(){
     const t = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
     t('gm-mahar-ttl', _kt('✨ Tujuan Mahar','✨ Mahar goal')); t('gm-mahar-jl', _kt('JENIS MAHAR','MAHAR TYPE')); t('gm-mahar-gl', _kt('JUMLAH EMAS (GRAM)','GOLD AMOUNT (GRAM)'));
     _gmMaharRenderChips(); _gmMaharApplyJenis(); updateGoalIconPreview();
-  } else { const tg = document.getElementById('goalTarget'); if(tg) tg.readOnly = false; }
+  } else { const tg = document.getElementById('goalTarget'); if(tg) tg.readOnly = false; _gmCurGramShow(false); }
 }
 function _gmMaharRenderChips(){
   const w = document.getElementById('gm-mahar-chips'); if(!w) return;
@@ -6096,10 +6102,46 @@ function _gmPickJenis(id){ _gmMaharJenis = id; _gmMaharRenderChips(); _gmMaharAp
 function _gmMaharApplyJenis(){
   const gold = _maharJenis(_gmMaharJenis).gold;
   const gw = document.getElementById('gm-mahar-gramwrap'); if(gw) gw.style.display = gold ? 'block' : 'none';
+  _gmCurGramShow(gold);
   const tg = document.getElementById('goalTarget'); if(tg){ tg.readOnly = gold; if(!gold && tg.dataset.auto==='1'){ tg.value=''; tg.dataset.auto='0'; } }
   if(gold) _gmMaharCalc();
 }
 function _fmtTargetInput(rp){ return isModeRp() ? Math.round(rp).toLocaleString('id-ID') : (rp/exRate).toFixed(2); }
+// ── Kolom gram pada "Sudah ditabung" (form Tujuan Baru, mahar emas) ──
+let _gmCurGramManual = false;
+function _gmCurGramShow(on){
+  const w = document.getElementById('gm-cur-gram'); if(!w) return;
+  w.style.display = on ? 'block' : 'none';
+  const l = document.getElementById('gm-cur-gram-lbl'); if(l) l.textContent = _kt('SUDAH DITABUNG (GRAM)','SAVED SO FAR (GRAM)');
+  if(on) _gmCurGramHint(); else { _gmCurGramManual = false; const gi = document.getElementById('goalCurGram'); if(gi) gi.value = ''; }
+}
+function _gmCurRp(){ const raw = _parseCurrencyInputValue('goalCurrent'); return isModeRp() ? raw : Math.round(raw*exRate); }
+function _gmCurGramHint(){
+  const h = document.getElementById('gm-cur-gram-hint'); if(!h) return;
+  const price = _goldPriceNow(), idl = lang==='id', rp = _gmCurRp();
+  const gr = _parseGram((document.getElementById('goalCurGram')||{}).value);
+  let t = price>0 ? `${idl?'Harga emas hari ini':'Gold price today'} ${fmt(price)}/g` : (idl?'Harga emas belum termuat':'Gold price not loaded');
+  if(_gmCurGramManual && gr>0 && rp>0) t += ` &middot; ${idl?'harga beli':'buy price'} <b style="color:var(--navy);">${fmt(rp/gr)}/g</b>`;
+  h.innerHTML = t;
+}
+function onGoalCurAmountInput(){
+  if(!_gmIsMahar() || !_maharJenis(_gmMaharJenis).gold) return;
+  if(!_gmCurGramManual){
+    const rp = _gmCurRp(), price = _goldPriceNow(), gi = document.getElementById('goalCurGram');
+    if(gi) gi.value = (rp>0 && price>0) ? _fmtGram(rp/price, 3) : '';
+  }
+  _gmCurGramHint();
+}
+function onGoalCurGramInput(el){
+  const gr = _parseGram(el.value), price = _goldPriceNow();
+  _gmCurGramManual = gr > 0;
+  if(gr > 0 && price > 0){
+    const rp = Math.round(gr*price), a = document.getElementById('goalCurrent');
+    if(a) a.value = isModeRp() ? rp.toLocaleString('id-ID') : (rp/exRate).toFixed(2);
+  }
+  _gmCurGramHint();
+}
+
 function _gmMaharCalc(){
   if(!_maharJenis(_gmMaharJenis).gold) return;
   const gram = _parseGram((document.getElementById('goalMaharGram')||{}).value), price = _goldPriceNow();
@@ -6124,7 +6166,10 @@ function _gmApplyMahar(g, rpC){
     g.mahar.gram = gram; g.mahar.lastPrice = price;
     g.target = Math.round(gram*price);
     g.current = Math.min(rpC||0, g.target);
-    g.mahar.base = {amt: g.current, gp: price, gram: price>0 ? g.current/price : 0};
+    // gram yang diisi user (mis. emas yang sudah dibeli) → harga beli sebenarnya = Rp / gram
+    const grIn = _gmCurGramManual ? _parseGram((document.getElementById('goalCurGram')||{}).value) : 0;
+    const gramBase = grIn > 0 ? grIn * ((rpC||0)>0 ? g.current/rpC : 1) : (price>0 ? g.current/price : 0);
+    g.mahar.base = {amt: g.current, gp: gramBase>0 ? g.current/gramBase : price, gram: gramBase};
   }
   if(!g.desc || g.desc==='SAVINGS GOAL') g.desc = 'MAHAR · ' + _maharLabel(_maharJenis(_gmMaharJenis)).toUpperCase();
 }

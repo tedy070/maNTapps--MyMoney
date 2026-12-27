@@ -3540,6 +3540,7 @@ select.kp-in{appearance:auto;}
       <div id="txd-row-cat" style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px;"><span style="color:var(--t3);">Kategori</span><span id="txd-cat" style="color:var(--navy);font-weight:600;"></span></div>
       <div id="txd-row-src" style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px;"><span style="color:var(--t3);">Dari</span><span id="txd-src" style="color:var(--navy);font-weight:600;"></span></div>
       <div id="txd-row-dest" style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px;"><span style="color:var(--t3);">Ke</span><span id="txd-dest" style="color:var(--navy);font-weight:600;"></span></div>
+      <div id="txd-row-note" style="display:none;justify-content:space-between;gap:14px;padding:6px 0;font-size:13px;"><span style="color:var(--t3);">Catatan</span><span id="txd-note" style="color:var(--navy);font-weight:600;text-align:right;word-break:break-word;"></span></div>
     </div>
     <button class="btn btn-p" onclick="openEditTxFromDetail()" style="margin-bottom:8px;">Edit Transaksi</button>
     <button class="btn btn-danger" onclick="deleteTransactionItem(parseInt(document.getElementById('txDetailId').value))">Hapus Transaksi</button>
@@ -3628,19 +3629,45 @@ select.kp-in{appearance:auto;}
     <div class="mhdr"><div class="mttl">Edit Transaksi</div><button class="mcls" onclick="closeEditTxModal()"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
     <input type="hidden" id="editTxId">
     <div class="albl">JUMLAH</div>
-    <div class="awrap" style="margin-bottom:14px;"><span class="acurr" id="etxCurr">Rp</span><input class="ainput hv" type="text" inputmode="decimal" id="etxAmount" style="font-size:28px;" oninput="formatCurrencyInput(this)"></div>
+    <div class="awrap" style="margin-bottom:14px;"><span class="acurr" id="etxCurr">Rp</span><input class="ainput hv" type="text" inputmode="decimal" id="etxAmount" style="font-size:28px;" oninput="formatCurrencyInput(this);updateEtxInfo()"></div>
+    <!-- TAMBAH / KURANGI DANA (pola sama dengan menu tujuan; hanya mengubah kolom Jumlah, tersimpan lewat Simpan Perubahan) -->
+    <div class="albl" id="etx-qa-sec">TAMBAH / KURANGI DANA</div>
+    <div style="border:1.5px solid var(--border);border-radius:16px;padding:12px;margin-bottom:14px;">
+      <div style="display:flex;gap:6px;background:var(--surface2);border-radius:12px;padding:4px;margin-bottom:12px;">
+        <button type="button" id="etx-mode-add" onclick="setEtxMode('add')" style="flex:1;border:none;border-radius:9px;padding:9px 0;font-family:var(--f2);font-size:13px;font-weight:700;cursor:pointer;">Tambah</button>
+        <button type="button" id="etx-mode-sub" onclick="setEtxMode('sub')" style="flex:1;border:none;border-radius:9px;padding:9px 0;font-family:var(--f2);font-size:13px;font-weight:700;cursor:pointer;">Kurangi</button>
+      </div>
+      <div style="background:var(--surface2);border-radius:14px;padding:12px 14px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-size:12px;color:var(--t3);" id="etx-info-l1">Jumlah transaksi</span><span style="font-size:12px;color:var(--t3);text-align:right;" id="etx-info-l2">Saldo</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;"><span style="font-family:var(--f);font-size:16px;font-weight:700;color:var(--navy);" id="etx-info-v1">Rp 0</span><span style="font-family:var(--f);font-size:16px;font-weight:700;color:var(--blue2);" id="etx-info-v2">Rp 0</span></div>
+      </div>
+      <div class="albl" id="etx-qa-lbl" style="margin-top:0;">JUMLAH YANG DITAMBAHKAN</div>
+      <div class="awrap" style="margin-bottom:12px;"><input class="ainput hv" type="text" inputmode="decimal" id="etxAdj" placeholder="0" style="font-size:26px;padding-left:16px;" oninput="formatCurrencyInput(this);updateEtxQa()"></div>
+      <div id="etx-qa-preview" style="display:none;background:rgba(26,86,196,.06);border-radius:12px;padding:10px 14px;margin-bottom:12px;border:1.5px solid var(--blue2);">
+        <div style="font-size:11px;color:var(--blue2);font-weight:600;" id="etx-qa-plbl">Setelah ditambahkan:</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;">
+          <span style="font-family:var(--f);font-size:14px;font-weight:700;color:var(--navy);" id="etx-qa-after">Rp 0</span>
+          <span style="font-size:12px;font-weight:700;color:var(--blue2);text-align:right;" id="etx-qa-bal"></span>
+        </div>
+        <div style="font-size:12px;color:var(--red);margin-top:6px;display:none;" id="etx-qa-err"></div>
+      </div>
+      <button class="btn btn-p" type="button" id="etx-qa-btn" onclick="applyEtxQa()">Tambah Dana</button>
+    </div>
     <div class="albl">KATEGORI</div>
     <select id="etxCat" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select></select>
     <div id="etxRincRow" style="display:none;"><div class="albl">RINCIAN ANGGARAN</div><select id="etxRinc" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select></div>
+    <div class="albl">CATATAN (OPSIONAL)</div>
+    <textarea class="noteinput" id="etxNote" rows="2" maxlength="200" placeholder="Untuk apa transaksi ini?" style="margin-bottom:4px;"></textarea>
+    <div style="font-size:11px;color:var(--t3);margin-bottom:14px;">Kosongkan untuk memakai nama kategori sebagai judul.</div>
     <div class="albl">TANGGAL</div>
     <input type="date" id="etxDate" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;box-sizing:border-box;">
     <div id="etxSrcRow" style="display:none;">
       <div class="albl">DARI KARTU / SUMBER</div>
-      <select id="etxSrc" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select>
+      <select id="etxSrc" onchange="updateEtxInfo()" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select>
     </div>
     <div id="etxDestRow" style="display:none;">
       <div class="albl">KE KARTU / TUJUAN</div>
-      <select id="etxDest" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select>
+      <select id="etxDest" onchange="updateEtxInfo()" style="width:100%;background:var(--surface2);border:none;border-radius:12px;padding:12px 14px;font-family:var(--f);font-size:14px;font-weight:600;color:var(--navy);margin-bottom:14px;"></select>
     </div>
     <div style="font-size:11px;color:var(--t3);margin-bottom:14px;">☝️ Saldo kartu lama & baru otomatis disesuaikan begitu perubahan disimpan.</div>
     <button class="btn btn-p" onclick="saveEditedTx()">Simpan Perubahan</button>
@@ -8048,6 +8075,11 @@ function openTxDetail(id){
   const rowDest = document.getElementById('txd-row-dest');
   if(h.src){ rowSrc.style.display='flex'; document.getElementById('txd-src').textContent = h.src; } else rowSrc.style.display='none';
   if(h.dest && (isTarik || h.type==='transfer' || h.type==='income')){ rowDest.style.display='flex'; document.getElementById('txd-dest').textContent = h.dest; } else rowDest.style.display='none';
+  const rowNote = document.getElementById('txd-row-note');
+  if(rowNote){
+    if(_txHasCustomNote(h)){ rowNote.style.display='flex'; document.getElementById('txd-note').textContent = h.name; }
+    else rowNote.style.display='none';
+  }
   document.getElementById('txDetailModal').classList.add('on');
 }
 function closeTxDetailModal(){ document.getElementById('txDetailModal').classList.remove('on'); }
@@ -8369,7 +8401,85 @@ function openEditTx(id){
   }
 
   refreshEditRincian(h.rincianId!=null ? h.rincianId : null);
+  // Catatan = judul transaksi (hanya diisi bila judulnya memang catatan buatan user, bukan nama kategori otomatis)
+  _etxNoteInit = _txHasCustomNote(h) ? h.name : '';
+  document.getElementById('etxNote').value = _etxNoteInit;
+  document.getElementById('etxAdj').value = '';
+  setEtxMode('add');
+  updateEtxInfo();
   document.getElementById('editTxModal').classList.add('on');
+}
+// ══════════════════════════════════════════════════════════════
+// EDIT TRANSAKSI: Catatan + Tambah/Kurangi Dana (pola sama dengan menu tujuan)
+// Tombol hanya mengubah kolom Jumlah; perubahan & penyesuaian saldo kartu tetap dikerjakan saveEditedTx.
+// ══════════════════════════════════════════════════════════════
+let _etxMode = 'add', _etxNoteInit = '';
+function _txHasCustomNote(h){
+  return !!(h && h.name && !h.langKey && h.name !== catDisplayName(h.cat));
+}
+function _etxRp(){ const r = _parseCurrencyInputValue('etxAmount'); return isModeRp() ? Math.round(r) : Math.round(r * exRate); }
+function _etxAdjRp(){ const r = _parseCurrencyInputValue('etxAdj'); return isModeRp() ? Math.round(r) : Math.round(r * exRate); }
+// Kartu yang terdampak: sumber (pengeluaran/transfer/tarik) atau tujuan (pemasukan)
+function _etxWalletCtx(){
+  const h = historyItems.find(x=>x.id===editingTxId); if(!h) return null;
+  const income = h.type==='income';
+  const sel = document.getElementById(income ? 'etxDest' : 'etxSrc');
+  const v = sel ? sel.value : '';
+  const wid = v ? parseInt(v,10) : null;
+  const label = sel && sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].text : '';
+  return { h, avail: _walletBalanceAfterReversal(h, wid), label, plus: income };
+}
+function _etxBalAfter(ctx, rp){ return ctx.plus ? ctx.avail + rp : ctx.avail - rp; }
+function setEtxMode(mode){
+  _etxMode = (mode==='sub') ? 'sub' : 'add';
+  const sub = _etxMode==='sub', idl = lang==='id';
+  const l = document.getElementById('etx-qa-lbl'); if(l) l.textContent = sub ? (idl?'JUMLAH YANG DIKURANGI':'AMOUNT TO WITHDRAW') : (idl?'JUMLAH YANG DITAMBAHKAN':'AMOUNT TO ADD');
+  const b = document.getElementById('etx-qa-btn');
+  if(b){ b.textContent = sub ? (idl?'Kurangi Dana':'Withdraw Funds') : (idl?'Tambah Dana':'Add Funds');
+         b.style.background = sub ? 'var(--red)' : ''; b.style.boxShadow = sub ? 'none' : ''; }
+  const ba = document.getElementById('etx-mode-add'), bs = document.getElementById('etx-mode-sub');
+  if(ba){ ba.textContent = idl?'Tambah':'Add'; ba.style.background = sub ? 'transparent' : 'var(--surface)'; ba.style.color = sub ? 'var(--t3)' : 'var(--blue2)'; ba.style.boxShadow = sub ? 'none' : '0 1px 4px rgba(0,0,0,.08)'; }
+  if(bs){ bs.textContent = idl?'Kurangi':'Withdraw'; bs.style.background = sub ? 'var(--surface)' : 'transparent'; bs.style.color = sub ? 'var(--red)' : 'var(--t3)'; bs.style.boxShadow = sub ? '0 1px 4px rgba(0,0,0,.08)' : 'none'; }
+  updateEtxQa();
+}
+function updateEtxInfo(){
+  const ctx = _etxWalletCtx(); if(!ctx) return;
+  const idl = lang==='id', rp = _etxRp();
+  const set = (id, t) => { const e = document.getElementById(id); if(e) e.textContent = t; };
+  set('etx-info-l1', idl ? 'Jumlah transaksi' : 'Transaction amount');
+  set('etx-info-l2', (idl ? 'Saldo ' : 'Balance ') + ctx.label);
+  set('etx-info-v1', fmt(rp));
+  set('etx-info-v2', fmt(_etxBalAfter(ctx, rp)));
+  updateEtxQa();
+}
+function updateEtxQa(){
+  const box = document.getElementById('etx-qa-preview'); if(!box) return;
+  const ctx = _etxWalletCtx(); if(!ctx){ box.style.display='none'; return; }
+  const a = _etxAdjRp();
+  if(a <= 0){ box.style.display='none'; return; }
+  const idl = lang==='id', sub = _etxMode==='sub';
+  const res = _etxRp() + (sub ? -a : a), balA = _etxBalAfter(ctx, res);
+  document.getElementById('etx-qa-plbl').textContent = sub ? (idl?'Setelah dikurangi:':'After withdrawing:') : (idl?'Setelah ditambahkan:':'After adding:');
+  document.getElementById('etx-qa-after').textContent = fmt(Math.max(res,0));
+  document.getElementById('etx-qa-bal').textContent = (idl?'Saldo ':'Balance ') + ctx.label + ' ' + fmt(balA);
+  const err = document.getElementById('etx-qa-err');
+  let msg = '';
+  if(res <= 0) msg = idl ? 'Jumlah transaksi tidak boleh nol atau kurang.' : 'The amount must be greater than zero.';
+  else if(balA < 0) msg = idl ? 'Saldo kartu tidak cukup untuk jumlah ini.' : 'Insufficient balance for this amount.';
+  err.textContent = msg; err.style.display = msg ? 'block' : 'none';
+  box.style.display = 'block';
+}
+function applyEtxQa(){
+  const ctx = _etxWalletCtx(); if(!ctx) return;
+  const a = _etxAdjRp(); if(a <= 0) return;
+  const idl = lang==='id', sub = _etxMode==='sub';
+  const res = _etxRp() + (sub ? -a : a);
+  if(res <= 0 || _etxBalAfter(ctx, res) < 0){ updateEtxQa(); toast('⚠️ ' + (idl?'Jumlah tidak valid atau saldo tidak cukup':'Invalid amount or insufficient balance')); return; }
+  const inp = document.getElementById('etxAmount');
+  inp.value = isModeRp() ? Math.round(res).toLocaleString('id-ID') : (res/exRate).toFixed(2);
+  document.getElementById('etxAdj').value = '';
+  updateEtxInfo();
+  toast('✅ ' + (idl ? `Jumlah diperbarui menjadi ${fmt(res)}. Tekan Simpan Perubahan untuk menyimpan.` : `Amount updated to ${fmt(res)}. Tap Save Changes to apply.`));
 }
 function closeEditTxModal(){
   document.getElementById('editTxModal').classList.remove('on');
@@ -8473,6 +8583,14 @@ function saveEditedTx(){
         if(rr) h.name = rr.name;
       }
     } else delete h.rincianId;
+  }
+  // Catatan (opsional) = judul transaksi. Hanya diubah bila isinya diubah user;
+  // dikosongkan → kembali ke nama kategori. Judul otomatis ikut kategori baru.
+  const noteEl = document.getElementById('etxNote');
+  if(noteEl){
+    const nv = noteEl.value.trim().slice(0,200);
+    if(nv !== _etxNoteInit) h.name = nv || catDisplayName(newCat);
+    else if(!_etxNoteInit && h.name === _old.name && _old.cat !== newCat && _old.name === catDisplayName(_old.cat)) h.name = catDisplayName(newCat);
   }
   _syncTxNotifOnEdit(h, _old);
   _notifyTxEdited(h, _old, rawAmt, newCat);
